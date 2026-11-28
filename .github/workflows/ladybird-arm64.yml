@@ -18,13 +18,15 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.13'
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y autoconf autoconf-archive automake libtool bison flex nasm ninja-build clang-18 lld-18 pkg-config
-          sdkmanager 'ndk;29.0.13599879' 'cmake;3.31.6' 'platforms;android-35'
+          sdkmanager --channel=3 'ndk;29.0.13599879' 'cmake;3.31.6' 'platforms;android-35'
       - name: Configure Aura preview
         run: |
           sed -i 's/applicationId = "org.serenityos.ladybird"/applicationId = "com.gr4nt.aurabrowser.ladybird"/;s/"x86_64", "arm64-v8a"/"arm64-v8a"/;s/version = "3.23.0+"/version = "3.31.6"/' UI/Android/build.gradle.kts
