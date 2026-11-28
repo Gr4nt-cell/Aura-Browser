@@ -63,10 +63,10 @@ jobs:
           done
           sed -i '/android:id="@+id\/app_bar"/a\        android:background="@color/aura_tint"' "$res/layout/activity_main.xml"
           sed -i '/android:id="@+id\/urlEditText"/a\                android:background="@drawable/aura_address"\n                android:textColor="@color/aura_ink"\n                android:textColorHint="@color/aura_hint"\n                android:minHeight="48dp"\n                android:layout_marginEnd="12dp"' "$res/layout/activity_main.xml"
-      - run: gradle -p UI/Android assembleDebug --stacktrace
-        env:
-          CC: clang-18
-          CXX: clang++-18
+      - name: Build host generators with Linux Clang
+        run: CC=clang-18 CXX=clang++-18 gradle --no-daemon -p UI/Android buildHostTools
+      - name: Assemble ARM64 APK with the Android NDK toolchain
+        run: env -u CC -u CXX gradle --no-daemon -p UI/Android assembleDebug -x buildHostTools --stacktrace
       - uses: actions/upload-artifact@v4
         with:
           name: Aura-Ladybird-arm64
