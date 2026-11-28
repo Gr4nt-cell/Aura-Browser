@@ -1,0 +1,39 @@
+name: Aura Ladybird ARM64
+on:
+  push:
+    branches: [build/ladybird-arm64]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: LadybirdBrowser/ladybird
+          ref: 40f2abb7fe77499709fc24ad0fcb45f6d226d910
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y autoconf autoconf-archive automake libtool bison flex nasm ninja-build clang-18 lld-18 pkg-config
+          sdkmanager 'ndk;29.0.13599879' 'cmake;3.31.6' 'platforms;android-35'
+      - name: Configure Aura preview
+        run: |
+          sed -i 's/applicationId = "org.serenityos.ladybird"/applicationId = "com.gr4nt.aurabrowser.ladybird"/;s/"x86_64", "arm64-v8a"/"arm64-v8a"/;s/version = "3.23.0+"/version = "3.31.6"/' UI/Android/build.gradle.kts
+          sed -i 's/>Ladybird</>Aura Browser (Ladybird Preview)</' UI/Android/src/main/res/values/strings.xml
+      - run: gradle -p UI/Android assembleDebug --stacktrace
+        env:
+          CC: clang-18
+          CXX: clang++-18
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aura-Ladybird-arm64
+          path: UI/Android/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
