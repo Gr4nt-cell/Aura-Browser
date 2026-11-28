@@ -35,13 +35,11 @@ import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -58,7 +56,7 @@ import androidx.compose.ui.text.style.TextAlign
  *
  * Android cannot blur "whatever is behind a view" for arbitrary content, and the chrome here deliberately never
  * overlaps the web page. So the glass is built from: a blurred, tiny snapshot of the page edge (so the bar looks
- * like the page continues underneath), a translucent tint, a soft top highlight and a bright gradient rim.
+ * like the page continues underneath), a translucent tint, a soft bevel and a thin luminous rim.
  */
 @Composable
 fun GlassPanel(
@@ -71,44 +69,54 @@ fun GlassPanel(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val dark = LocalDark.current
-    val base = if (dark) Color(0xFF1C1B26) else Color.White
-    val rimTop = if (dark) Color.White.copy(alpha = 0.55f) else Color.White
-    val rimMid = if (dark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.20f)
-    val rimBottom = if (dark) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.85f)
+    val base = if (dark) Color(0xFF282B30) else Color(0xFFFCFDFE)
+    val rim = if (dark) Color(0xFFDCEEFF) else Color.White
+    val fillAlpha = when {
+        tintAlpha >= 0.40f -> tintAlpha.coerceAtLeast(if (dark) 0.88f else 0.82f)
+        sample != null -> tintAlpha
+        else -> tintAlpha.coerceAtLeast(if (dark) 0.50f else 0.36f)
+    }
+
     Box(
         modifier
-            .shadow(elevation, shape, ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.20f))
+            .shadow(
+                elevation * 0.65f, shape, clip = false,
+                ambientColor = Color.Black.copy(alpha = 0.10f),
+                spotColor = Color.Black.copy(alpha = 0.17f),
+            )
             .clip(shape)
     ) {
-        // 1. page edge, blurred and magnified a touch (lens effect)
         if (sample != null) {
-            BackdropCanvas(sample, fromBottom, Modifier.matchParentSize().let { if (Build.VERSION.SDK_INT >= 31) it.blur(16.dp, BlurredEdgeTreatment.Unbounded) else it })
-        } else {
-            Box(Modifier.matchParentSize().background(base.copy(alpha = 0.40f)))
-        }
-        // 2. frost: lighter than before so the page shows through
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(base.copy(alpha = tintAlpha + 0.08f), base.copy(alpha = (tintAlpha - 0.10f).coerceAtLeast(0.04f))))))
-        // 3. broad specular sheen across the top-left
-        Box(
-            Modifier.matchParentSize().background(
-                Brush.linearGradient(
-                    listOf(Color.White.copy(alpha = if (dark) 0.16f else 0.50f), Color.Transparent, Color.White.copy(alpha = if (dark) 0.07f else 0.20f)),
-                    start = Offset(0f, 0f), end = Offset(520f, 380f)
-                )
+            val backdrop = Modifier.matchParentSize()
+            BackdropCanvas(
+                sample,
+                fromBottom,
+                if (Build.VERSION.SDK_INT >= 31) backdrop.blur(20.dp, BlurredEdgeTreatment.Unbounded) else backdrop,
             )
-        )
-        // 4. soft inner glow hugging the bottom edge (light bending through the thick edge of the glass)
+        } else {
+            Box(Modifier.matchParentSize().background(
+                if (dark) Color.Black.copy(alpha = 0.42f) else Color(0xFFF1F4F3).copy(alpha = 0.42f),
+            ))
+        }
+        Box(Modifier.matchParentSize().background(base.copy(alpha = fillAlpha)))
         Box(
             Modifier.matchParentSize().background(
                 Brush.verticalGradient(
-                    0.0f to Color.Transparent, 0.72f to Color.Transparent,
-                    1.0f to Color.White.copy(alpha = if (dark) 0.14f else 0.32f),
+                    0f to Color.White.copy(alpha = if (dark) 0.10f else 0.33f),
+                    0.55f to Color.Transparent,
+                    1f to Color.Black.copy(alpha = if (dark) 0.15f else 0.035f),
                 )
             )
         )
-        // 5. crisp rim, bright on the lit edges, plus a faint inner ring for thickness
-        Box(Modifier.matchParentSize().border(1.2.dp, Brush.linearGradient(listOf(rimTop, rimMid, rimBottom), start = Offset(0f, 0f), end = Offset(500f, 500f)), shape))
-        Box(Modifier.matchParentSize().padding(2.dp).border(0.6.dp, Color.White.copy(alpha = if (dark) 0.07f else 0.30f), shape))
+        Box(
+            Modifier.matchParentSize().border(
+                1.dp,
+                Brush.verticalGradient(
+                    listOf(rim.copy(alpha = if (dark) 0.35f else 0.96f), rim.copy(alpha = if (dark) 0.17f else 0.78f))
+                ),
+                shape,
+            )
+        )
         content()
     }
 }

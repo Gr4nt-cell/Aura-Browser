@@ -17,17 +17,13 @@ object Ink {
     val danger = Color(0xFFFF453A)
     val green = Color(0xFF30D158)
 
-    @Composable fun primary(): Color = if (LocalDark.current) Color(0xFFF5F5FA) else Color(0xFF16161D)
-    @Composable fun secondary(): Color = if (LocalDark.current) Color(0xB3F5F5FA) else Color(0xA016161D)
-    @Composable fun tertiary(): Color = if (LocalDark.current) Color(0x80F5F5FA) else Color(0x6616161D)
+    @Composable fun primary(): Color = if (LocalDark.current) Color.White else Color(0xFF1D2428)
+    @Composable fun secondary(): Color = if (LocalDark.current) Color(0xFF8D8D93) else Color(0xFF5B6862)
+    @Composable fun tertiary(): Color = if (LocalDark.current) Color(0xFF8D8D93) else Color(0xFF64736C)
 
-    /** Soft pearl / midnight gradient behind everything (start page, empty areas, sheets' scrim backdrop). */
-    @Composable fun background(): Brush = if (LocalDark.current)
-        Brush.linearGradient(listOf(Color(0xFF14121F), Color(0xFF0D1522), Color(0xFF1A1226)))
-    else
-        Brush.linearGradient(listOf(Color(0xFFF7F1FF), Color(0xFFEAF3FF), Color(0xFFFDEFF6)))
+    @Composable fun background(): Brush = Brush.linearGradient(listOf(solidBg(), solidBg()))
 
-    @Composable fun solidBg(): Color = if (LocalDark.current) Color(0xFF0D0D12) else Color(0xFFF3F1F8)
+    @Composable fun solidBg(): Color = if (LocalDark.current) Color.Black else Color.White
 }
 
 @Composable

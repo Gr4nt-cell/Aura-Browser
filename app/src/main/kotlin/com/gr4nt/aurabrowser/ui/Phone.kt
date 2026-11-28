@@ -62,8 +62,7 @@ import kotlin.math.roundToInt
 /** Flat frosted strip used behind status / navigation bars and the collapsed toolbar. */
 @Composable
 fun ChromeStrip(modifier: Modifier, sample: ImageBitmap?, fromBottom: Boolean, content: @Composable () -> Unit = {}) {
-    val dark = LocalDark.current
-    val base = if (dark) Color(0xFF14131B) else Color(0xFFF7F5FB)
+    val base = Ink.solidBg()
     Box(modifier.clipToBounds()) {
         if (sample != null) {
             BackdropCanvas(sample, fromBottom, Modifier.matchParentSize().let { if (android.os.Build.VERSION.SDK_INT >= 31) it.blur(18.dp, BlurredEdgeTreatment.Unbounded) else it })
