@@ -79,10 +79,26 @@ jobs:
           sed -i 's/^#if ARCH(AARCH64)$/#elif ARCH(AARCH64)/' Libraries/LibJS/Bytecode/AsmInterpreter/AsmInterpreter.cpp
       - name: Pass the Android notifier by address to the event queue
         run: sed -i 's/post_event(notifier, Core::Event::Type::NotifierActivation)/post_event(\&notifier, Core::Event::Type::NotifierActivation)/' Libraries/LibCore/EventLoopImplementationUnix.cpp
+      - name: Match Android font initialization to Skia
+        run: |
+          jq '(.dependencies[] | objects | select(.name == "skia" and .platform == "android").features) |= (. + ["freetype"] | unique)' vcpkg.json > vcpkg.android.json
+          mv vcpkg.android.json vcpkg.json
+          sed -i '/#    include <ports\/SkFontMgr_android.h>/a\#    include <ports/SkFontScanner_FreeType.h>' Libraries/LibGfx/Font/TypefaceSkia.cpp
+          sed -i 's/SkFontMgr_New_Android(nullptr)/SkFontMgr_New_Android(nullptr, SkFontScanner_Make_FreeType())/' Libraries/LibGfx/Font/TypefaceSkia.cpp
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: ladybird-android-vcpkg-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: ladybird-android-vcpkg-${{ runner.os }}-
       - name: Build host generators with Linux Clang
         run: CC=clang-18 CXX=clang++-18 gradle --no-daemon -p UI/Android buildHostTools
       - name: Assemble ARM64 APK with the Android NDK toolchain
         run: env -u CC -u CXX gradle --no-daemon -p UI/Android assembleDebug -x buildHostTools --stacktrace
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() }}
+        with:
+          path: ~/.cache/vcpkg/archives
+          key: ladybird-android-vcpkg-${{ runner.os }}-${{ github.run_id }}
       - uses: actions/upload-artifact@v4
         with:
           name: Aura-Ladybird-arm64
