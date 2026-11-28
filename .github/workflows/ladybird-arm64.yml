@@ -32,6 +32,37 @@ jobs:
           sed -i 's/"install", "--preset", "Host_Tools"/"build", "--preset", "Host_Tools", "install"/;s|\$buildDir/host-tools/share/LagomTools|\$sourceDir/Build/host-tools/share/LagomTools|' UI/Android/build.gradle.kts
           sed -i 's/applicationId = "org.serenityos.ladybird"/applicationId = "com.gr4nt.aurabrowser.ladybird"/;s/"x86_64", "arm64-v8a"/"arm64-v8a"/;s/version = "3.23.0+"/version = "3.31.6"/' UI/Android/build.gradle.kts
           sed -i 's/>Ladybird</>Aura Browser (Ladybird Preview)</' UI/Android/src/main/res/values/strings.xml
+      - name: Style the native Ladybird address bar
+        run: |
+          res=UI/Android/src/main/res
+          mkdir -p "$res/drawable" "$res/values-night"
+          cat > "$res/drawable/aura_address.xml" <<'XML'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <gradient android:startColor="@color/aura_glass_top" android:endColor="@color/aura_glass_bottom" android:angle="270"/>
+              <stroke android:width="1dp" android:color="@color/aura_rim"/>
+              <corners android:radius="24dp"/>
+              <padding android:left="16dp" android:right="16dp"/>
+          </shape>
+          XML
+          for mode in values values-night; do
+            if [ "$mode" = values ]; then
+              top='#EEFFFFFF' bottom='#88FFFFFF' rim='#FFFFFFFF' tint='#FFD9E9EC' ink='#FF182B30' hint='#FF40565B'
+            else
+              top='#AA37464A' bottom='#991C262A' rim='#9968787B' tint='#FF10191C' ink='#FFF2F7F8' hint='#FFC2D1D4'
+            fi
+            cat > "$res/$mode/aura_palette.xml" <<XML
+          <resources>
+              <color name="aura_glass_top">$top</color>
+              <color name="aura_glass_bottom">$bottom</color>
+              <color name="aura_rim">$rim</color>
+              <color name="aura_tint">$tint</color>
+              <color name="aura_ink">$ink</color>
+              <color name="aura_hint">$hint</color>
+          </resources>
+          XML
+          done
+          sed -i '/android:id="@+id\/app_bar"/a\        android:background="@color/aura_tint"' "$res/layout/activity_main.xml"
+          sed -i '/android:id="@+id\/urlEditText"/a\                android:background="@drawable/aura_address"\n                android:textColor="@color/aura_ink"\n                android:textColorHint="@color/aura_hint"\n                android:minHeight="48dp"\n                android:layout_marginEnd="12dp"' "$res/layout/activity_main.xml"
       - run: gradle -p UI/Android assembleDebug --stacktrace
         env:
           CC: clang-18
