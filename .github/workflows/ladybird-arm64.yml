@@ -77,6 +77,8 @@ jobs:
           sed -i 's/^if (DEFINED ASMINT_ARCH)$/if (DEFINED ASMINT_ARCH AND NOT ANDROID)/' Libraries/LibJS/CMakeLists.txt
           sed -i '/^#if ARCH(AARCH64)$/i #if defined(__ANDROID__)\n#    define HAS_ASM_INTERPRETER 0' Libraries/LibJS/Bytecode/AsmInterpreter/AsmInterpreter.cpp
           sed -i 's/^#if ARCH(AARCH64)$/#elif ARCH(AARCH64)/' Libraries/LibJS/Bytecode/AsmInterpreter/AsmInterpreter.cpp
+      - name: Pass the Android notifier by address to the event queue
+        run: sed -i 's/post_event(notifier, Core::Event::Type::NotifierActivation)/post_event(\&notifier, Core::Event::Type::NotifierActivation)/' Libraries/LibCore/EventLoopImplementationUnix.cpp
       - name: Build host generators with Linux Clang
         run: CC=clang-18 CXX=clang++-18 gradle --no-daemon -p UI/Android buildHostTools
       - name: Assemble ARM64 APK with the Android NDK toolchain
