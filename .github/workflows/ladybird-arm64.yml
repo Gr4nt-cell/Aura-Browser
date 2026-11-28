@@ -63,6 +63,10 @@ jobs:
           done
           sed -i '/android:id="@+id\/app_bar"/a\        android:background="@color/aura_tint"' "$res/layout/activity_main.xml"
           sed -i '/android:id="@+id\/urlEditText"/a\                android:background="@drawable/aura_address"\n                android:textColor="@color/aura_ink"\n                android:textColorHint="@color/aura_hint"\n                android:minHeight="48dp"\n                android:layout_marginEnd="12dp"' "$res/layout/activity_main.xml"
+      - name: Include HarfBuzz in the Android dependency manifest
+        run: |
+          jq '(.dependencies[] | objects | select(.name == "harfbuzz" and .platform == "linux | bsd | windows").platform) = "linux | bsd | windows | android"' vcpkg.json > vcpkg.android.json
+          mv vcpkg.android.json vcpkg.json
       - name: Build host generators with Linux Clang
         run: CC=clang-18 CXX=clang++-18 gradle --no-daemon -p UI/Android buildHostTools
       - name: Assemble ARM64 APK with the Android NDK toolchain
