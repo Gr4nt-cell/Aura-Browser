@@ -29,6 +29,7 @@ jobs:
           sdkmanager --channel=3 'ndk;29.0.13599879' 'cmake;3.31.6' 'platforms;android-35'
       - name: Configure Aura preview
         run: |
+          sed -i 's/"install", "--preset", "Host_Tools"/"build", "--preset", "Host_Tools", "install"/;s|\$buildDir/host-tools/share/LagomTools|\$sourceDir/Build/host-tools/share/LagomTools|' UI/Android/build.gradle.kts
           sed -i 's/applicationId = "org.serenityos.ladybird"/applicationId = "com.gr4nt.aurabrowser.ladybird"/;s/"x86_64", "arm64-v8a"/"arm64-v8a"/;s/version = "3.23.0+"/version = "3.31.6"/' UI/Android/build.gradle.kts
           sed -i 's/>Ladybird</>Aura Browser (Ladybird Preview)</' UI/Android/src/main/res/values/strings.xml
       - run: gradle -p UI/Android assembleDebug --stacktrace
