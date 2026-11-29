@@ -165,6 +165,15 @@ jobs:
               target_link_libraries(ANGLE PRIVATE android log)
           endif()
           CMAKE
+      - name: Update Android timer delivery and browser input APIs
+        run: |
+          src=UI/Android/src/main/cpp
+          sed -i '/#include <LibCore\/EventLoopImplementation.h>/a\#include <LibCore/Event.h>' "$src/ALooperEventLoopImplementation.h"
+          sed -i '/EventLoopThreadData& thread_data();/a\    void post_event(Core::EventReceiver\&, Core::Event::Type);' "$src/ALooperEventLoopImplementation.h"
+          sed -i 's/NonnullOwnPtr<Core::Event>\&\& event/Core::Event::Type event/;s/m_thread_event_queue\.post_event(receiver, move(event))/m_thread_data->thread_queue->post_event(\&receiver, event)/;s/\&m_thread_event_queue !=/m_thread_data->thread_queue !=/' "$src/ALooperEventLoopImplementation.cpp"
+          sed -i '/#include <LibCore\/EventLoop.h>/a\#include <LibCore/EventReceiver.h>' "$src/TimerExecutorService.cpp"
+          sed -i '/#include "JNIHelpers.h"/a\#include <LibCore/System.h>' "$src/WebViewImplementationNative.cpp"
+          sed -i 's/m_client_state.client->on_web_content_process_crash/on_web_content_crashed/;s/MUST(Web::Crypto::generate_random_uuid())/Web::Crypto::generate_random_uuid()/;s/^        nullptr$/        1,\n        nullptr/' "$src/WebViewImplementationNative.cpp"
       - name: Build host generators with Linux Clang
         run: CC=clang-18 CXX=clang++-18 gradle --no-daemon -p UI/Android buildHostTools
       - name: Install Rust standard library for Android ARM64
