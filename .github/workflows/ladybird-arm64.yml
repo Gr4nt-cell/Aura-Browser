@@ -148,6 +148,10 @@ jobs:
           sed -i '/#include <LibMedia\/Audio\/Loader.h>/d' "$src/WebContentService.cpp"
       - name: Build host generators with Linux Clang
         run: CC=clang-18 CXX=clang++-18 gradle --no-daemon -p UI/Android buildHostTools
+      - name: Install Rust standard library for Android ARM64
+        run: |
+          rustup target add aarch64-linux-android
+          sed -i '/"-DVCPKG_TARGET_ANDROID=ON"/i\                    "-DRUST_TARGET_TRIPLE=aarch64-linux-android",' UI/Android/build.gradle.kts
       - name: Assemble ARM64 APK with the Android NDK toolchain
         run: env -u CC -u CXX gradle --no-daemon -p UI/Android assembleDebug -x buildHostTools --stacktrace
       - uses: actions/cache/save@v4
