@@ -134,6 +134,10 @@ jobs:
               "    if (auto bitmap = buffer ? RefPtr<Gfx::Bitmap>(buffer->bitmap()) : nullptr)\n        painter",
           )
           replace("WebViewImplementationNative.cpp", "Gfx::Color::Magenta", "Gfx::Color::White")
+          replace("RequestServerService.cpp", "namespace RequestServer {\n\nextern ByteString g_default_certificate_path;\n\n}\n\n", "")
+          replace("RequestServerService.cpp",
+                  'RequestServer::g_default_certificate_path = ByteString::formatted("{}/cacert.pem", WebView::s_ladybird_resource_root);',
+                  'RequestServer::set_default_certificate_path(ByteString::formatted("{}/cacert.pem", WebView::s_ladybird_resource_root));')
           PY
       - name: Build host generators with Linux Clang
         run: CC=clang-18 CXX=clang++-18 gradle --no-daemon -p UI/Android buildHostTools
