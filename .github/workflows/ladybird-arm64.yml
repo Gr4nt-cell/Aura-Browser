@@ -90,6 +90,51 @@ jobs:
           path: ~/.cache/vcpkg/archives
           key: ladybird-android-vcpkg-${{ runner.os }}-${{ github.run_id }}
           restore-keys: ladybird-android-vcpkg-${{ runner.os }}-
+      - name: Update Android IPC services and rendering buffers
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          source = Path("UI/Android/src/main/cpp")
+
+          def replace(file, before, after):
+              path = source / file
+              original = path.read_text()
+              if original.count(before) != 1:
+                  raise SystemExit(f"Expected one match in {path}: {before}")
+              path.write_text(original.replace(before, after))
+
+          for file, service, socket in (
+              ("ImageDecoderService.cpp", "ImageDecoder", "socket"),
+              ("WebContentService.cpp", "WebContent", "webcontent_socket"),
+          ):
+              args = f"make<IPC::Transport>(move({socket}))"
+              replace(file, f"TRY({service}::ConnectionFromClient::try_create({args}))",
+                      f"{service}::ConnectionFromClient::construct({args})")
+
+          replace(
+              "RequestServerService.cpp",
+              "    auto client = TRY(RequestServer::ConnectionFromClient::try_create(make<IPC::Transport>(move(socket))));",
+              "    RequestServer::ConnectionFromClient::ConnectionMap connections;\n"
+              "    auto client = RequestServer::ConnectionFromClient::construct(make<IPC::Transport>(move(socket)),\n"
+              "        RequestServer::ConnectionFromClient::IsPrimaryConnection::Yes, connections, {});",
+          )
+          replace(
+              "WebViewImplementationNative.cpp",
+              "    if (auto* bitmap = m_client_state.has_usable_bitmap ? m_client_state.front_bitmap.bitmap.ptr() : m_backup_bitmap.ptr())",
+              "    auto const* buffer = m_client_state.has_usable_bitmap\n"
+              "        ? m_client_state.front_bitmap.shared_image_buffer.ptr()\n"
+              "        : m_backup_shared_image_buffer.ptr();\n"
+              "    if (buffer)\n"
+              "        if (auto bitmap = buffer->bitmap())",
+          )
+          replace(
+              "WebViewImplementationNative.cpp",
+              "    if (buffer)\n        if (auto bitmap = buffer->bitmap())\n        painter",
+              "    if (auto bitmap = buffer ? RefPtr<Gfx::Bitmap>(buffer->bitmap()) : nullptr)\n        painter",
+          )
+          replace("WebViewImplementationNative.cpp", "Gfx::Color::Magenta", "Gfx::Color::White")
+          PY
       - name: Build host generators with Linux Clang
         run: CC=clang-18 CXX=clang++-18 gradle --no-daemon -p UI/Android buildHostTools
       - name: Assemble ARM64 APK with the Android NDK toolchain
