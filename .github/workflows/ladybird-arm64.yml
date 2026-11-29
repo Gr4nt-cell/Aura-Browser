@@ -146,6 +146,25 @@ jobs:
           sed -i 's/MUST(AK::utf8_to_utf16(str.code_points()))/AK::Utf16String::from_utf8(str)/;s/as_utf16.data.data()/as_utf16.utf16_view().utf16_span().data()/;s/as_utf16.data.size()/as_utf16.utf16_view().utf16_span().size()/' "$src/JNIHelpers.cpp"
           sed -i '/#include <RequestServer\/ConnectionFromClient.h>/a\#include <RequestServer/Resolver.h>' "$src/RequestServerService.cpp"
           sed -i '/#include <LibMedia\/Audio\/Loader.h>/d' "$src/WebContentService.cpp"
+      - name: Link Android request and graphics service dependencies
+        run: |
+          cat >> UI/Android/src/main/cpp/RequestServerService.cpp <<'CPP'
+
+          namespace RequestServer {
+          OwnPtr<ResourceSubstitutionMap> g_resource_substitution_map;
+          }
+          CPP
+          sed -i '1i #include <RequestServer/ResourceSubstitutionMap.h>' UI/Android/src/main/cpp/RequestServerService.cpp
+          cat >> Meta/CMake/vcpkg/overlay-ports/angle/cmake-buildsystem/CMakeLists.txt <<'CMAKE'
+
+          if(ANDROID)
+              target_sources(ANGLE PRIVATE
+                  src/libANGLE/renderer/gl/egl/android/DisplayAndroid.cpp
+                  src/libANGLE/renderer/gl/egl/android/NativeBufferImageSiblingAndroid.cpp
+              )
+              target_link_libraries(ANGLE PRIVATE android log)
+          endif()
+          CMAKE
       - name: Build host generators with Linux Clang
         run: CC=clang-18 CXX=clang++-18 gradle --no-daemon -p UI/Android buildHostTools
       - name: Install Rust standard library for Android ARM64
