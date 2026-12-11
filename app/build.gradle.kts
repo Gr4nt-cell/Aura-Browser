@@ -1,3 +1,10 @@
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import java.io.File
+import java.net.URI
+import java.security.MessageDigest
+import java.util.zip.ZipFile
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -39,36 +46,36 @@ abstract class PrepareUblock : DefaultTask() {
     fun run() {
         val out = outputDir.get().asFile
         out.deleteRecursively()
-        val dest = java.io.File(out, "extensions/ublock").apply { mkdirs() }
-        val cache = java.io.File(temporaryDir, "uBlock0_${version.get()}.xpi")
+        val dest = File(out, "extensions/ublock").apply { mkdirs() }
+        val cache = File(temporaryDir, "uBlock0_${version.get()}.xpi")
         if (!cache.exists()) {
             val url = "https://github.com/gorhill/uBlock/releases/download/${version.get()}/uBlock0_${version.get()}.firefox.signed.xpi"
-            java.net.URI(url).toURL().openStream().use { input -> cache.outputStream().use { input.copyTo(it) } }
+            URI(url).toURL().openStream().use { input -> cache.outputStream().use { input.copyTo(it) } }
         }
-        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(cache.readBytes()).joinToString("") { "%02x".format(it) }
+        val digest = MessageDigest.getInstance("SHA-256").digest(cache.readBytes()).joinToString("") { "%02x".format(it) }
         if (digest != sha256.get()) {
             cache.delete()
             throw GradleException("uBlock Origin download has SHA-256 $digest, expected ${sha256.get()}")
         }
-        java.util.zip.ZipFile(cache).use { zip ->
+        ZipFile(cache).use { zip ->
             for (entry in zip.entries()) {
                 if (entry.isDirectory || entry.name.startsWith("META-INF/")) continue
-                val target = java.io.File(dest, entry.name)
-                require(target.canonicalPath.startsWith(dest.canonicalPath + java.io.File.separator)) { "Bad zip entry ${entry.name}" }
+                val target = File(dest, entry.name)
+                require(target.canonicalPath.startsWith(dest.canonicalPath + File.separator)) { "Bad zip entry ${entry.name}" }
                 target.parentFile.mkdirs()
                 zip.getInputStream(entry).use { input -> target.outputStream().use { input.copyTo(it) } }
             }
         }
         // Turn extra lists on by removing their "off" flag.
-        val assetsJson = java.io.File(dest, "assets/assets.json")
+        val assetsJson = File(dest, "assets/assets.json")
         @Suppress("UNCHECKED_CAST")
-        val json = groovy.json.JsonSlurper().parse(assetsJson) as MutableMap<String, Any?>
+        val json = JsonSlurper().parse(assetsJson) as MutableMap<String, Any?>
         for (key in extraLists.get()) {
             @Suppress("UNCHECKED_CAST")
             val entry = json[key] as? MutableMap<String, Any?> ?: throw GradleException("uBlock Origin has no filter list '$key'")
             entry.remove("off")
         }
-        assetsJson.writeText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(json)))
+        assetsJson.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(json)))
     }
 }
 
