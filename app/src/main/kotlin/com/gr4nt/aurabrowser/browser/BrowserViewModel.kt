@@ -121,7 +121,7 @@ class BrowserViewModel @Inject constructor(
 
     init {
         totalBlocked = prefs.getLong("blocked_total", 0L)
-        engine.popupGate = gate
+        engine.popupGate = createGate()
         viewModelScope.launch { engine.blocker.panels.collect { shieldPanel = it } }
         viewModelScope.launch {
             engine.blocker.tabRequests.collect { r ->
@@ -172,8 +172,6 @@ class BrowserViewModel @Inject constructor(
     )
 
     // ---- Pop-ups and shields ----------------------------------------------------------------
-
-    private val gate: PopupGate by lazy { createGate() }
 
     private fun createGate() = object : PopupGate {
         override fun popupWithoutGesture(session: EngineSession, openerUrl: String, targetUrl: String?): Boolean {
