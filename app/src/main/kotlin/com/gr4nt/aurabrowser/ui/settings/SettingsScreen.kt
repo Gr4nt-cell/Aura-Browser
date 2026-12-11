@@ -32,6 +32,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -113,24 +116,32 @@ fun SettingsScreen(vm: BrowserViewModel, onClose: () -> Unit) {
                 }
                 Group("Shields") {
                     ToggleRow("Block ads and trackers", s.adBlocking) { v -> vm.updateSettings { it.copy(adBlocking = v) } }
-                    Note("uBlock Origin with EasyList, EasyPrivacy, AdGuard, Peter Lowe's list and cookie-banner and annoyance lists. Lists update automatically.")
+                    Note("Aura Shields with EasyList, uBlock filters, Peter Lowe's list and malware lists. Strict tracking protection adds EasyPrivacy.")
                     ToggleRow("Block pop-ups and redirects", s.blockPopups) { v -> vm.updateSettings { it.copy(blockPopups = v) } }
                     if (s.popupAllowList.isNotEmpty()) {
                         LinkRow("Pop-ups allowed on ${s.popupAllowList.size} site${if (s.popupAllowList.size == 1) "" else "s"}", "Clear") { vm.clearPopupAllowList() }
                     }
-                    LinkRow("Filter lists", "Open") { onClose(); vm.openBlockerPage("dashboard.html#3p-filters.html") }
-                    LinkRow("My filters", "Edit") { onClose(); vm.openBlockerPage("dashboard.html#1p-filters.html") }
-                    LinkRow("Allowed sites", "Edit") { onClose(); vm.openBlockerPage("dashboard.html#whitelist.html") }
+                    val rules by vm.engine.blocker.ruleCount.collectAsState()
+                    if (rules > 0) Note("%,d rules loaded.".format(rules))
+                    var editFilters by remember { mutableStateOf(false) }
+                    LinkRow("My filters", if (s.customFilters.isBlank()) "Add" else "Edit") { editFilters = true }
+                    if (editFilters) {
+                        FiltersDialog(s.customFilters, onDone = { text -> vm.setCustomFilters(text); editFilters = false }, onCancel = { editFilters = false })
+                    }
+                    if (s.shieldsAllowList.isNotEmpty()) {
+                        Text("Shields off on", style = MaterialTheme.typography.bodyMedium, color = c.secondaryText, modifier = Modifier.padding(top = 8.dp))
+                        s.shieldsAllowList.sorted().forEach { site -> LinkRow(site, "Remove") { vm.removeShieldsException(site) } }
+                    }
                 }
                 Group("Privacy & Security") {
                     ToggleRow("HTTPS-only mode", s.httpsOnly) { v -> vm.updateSettings { it.copy(httpsOnly = v) } }
                     ToggleRow("Strict tracking protection", s.strictTracking) { v -> vm.updateSettings { it.copy(strictTracking = v) } }
-                    Note("Blocks known fingerprinting, cryptomining and social tracking scripts, strips tracking parameters from links and clears tracker cookies.")
+                    Note("Adds EasyPrivacy and uBlock's privacy list: analytics, tracking pixels, and known fingerprinting and cryptomining scripts are blocked.")
                     Spacer(Modifier.height(12.dp))
                     Text("Cross-site cookies", style = MaterialTheme.typography.bodyMedium, color = c.secondaryText)
                     Spacer(Modifier.height(8.dp))
-                    SegmentedControl(listOf("Allow", "Isolate", "Block"), s.cookies.ordinal, { i -> vm.updateSettings { it.copy(cookies = CookieMode.entries[i]) } }, Modifier.fillMaxWidth())
-                    Note("Isolate keeps each site's third-party cookies in their own jar, so logins keep working but cross-site tracking doesn't.")
+                    SegmentedControl(listOf("Allow", "Block"), if (s.cookies == CookieMode.AllowAll) 0 else 1, { i -> vm.updateSettings { it.copy(cookies = if (i == 0) CookieMode.AllowAll else CookieMode.BlockThirdParty) } }, Modifier.fillMaxWidth())
+                    Note("Blocking cross-site cookies stops most tracking across sites. A few embedded sign-in or comment widgets may need them allowed.")
                 }
                 Group("Downloads") {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -165,7 +176,7 @@ fun SettingsScreen(vm: BrowserViewModel, onClose: () -> Unit) {
                 Group("Websites") {
                     ToggleRow("Desktop sites on large screens", s.desktopOnLargeScreens) { v -> vm.updateSettings { it.copy(desktopOnLargeScreens = v) } }
                 }
-                Text("Aura Browser ${BuildConfig.VERSION_NAME} · GeckoView engine · Inter typeface (SIL OFL)", style = MaterialTheme.typography.bodySmall, color = c.tertiaryText, modifier = Modifier.padding(bottom = 24.dp))
+                Text("Aura Browser ${BuildConfig.VERSION_NAME} · Android System WebView · Inter typeface (SIL OFL)", style = MaterialTheme.typography.bodySmall, color = c.tertiaryText, modifier = Modifier.padding(bottom = 24.dp))
             }
         }
     }
@@ -178,6 +189,30 @@ private fun Group(title: String, content: @Composable () -> Unit) {
         Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = c.secondaryText, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface).padding(16.dp)) { content() }
     }
+}
+
+/** Edits the user's own filter rules (one per line, Adblock Plus syntax). */
+@Composable
+private fun FiltersDialog(initial: String, onDone: (String) -> Unit, onCancel: () -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("My filters") },
+        text = {
+            Column {
+                Text("One rule per line, for example ||ads.example.com^ or example.com##.banner", style = MaterialTheme.typography.bodySmall, color = Aura.colors.secondaryText)
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.material3.OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.fillMaxWidth().height(220.dp),
+                    textStyle = MaterialTheme.typography.bodySmall,
+                )
+            }
+        },
+        confirmButton = { androidx.compose.material3.TextButton(onClick = { onDone(text.trim()) }) { Text("Save") } },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onCancel) { Text("Cancel") } },
+    )
 }
 
 @Composable

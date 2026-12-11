@@ -1,5 +1,3 @@
-import groovy.json.JsonOutput
-import groovy.json.JsonSlurper
 import java.io.File
 import java.net.URI
 import java.security.MessageDigest
@@ -12,41 +10,37 @@ plugins {
     id("com.google.dagger.hilt.android")
 }
 
-// GeckoView release channel.
-val geckoViewVersion = "162.0.20261204170453"
-
-// uBlock Origin, bundled as a built-in WebExtension (GPLv3, https://github.com/gorhill/uBlock).
+// Filter lists for Aura Shields come from the pinned uBlock Origin release (GPLv3,
+// https://github.com/gorhill/uBlock), which ships EasyList, EasyPrivacy, Peter Lowe's list and
+// uBlock's own lists. Only the list files are bundled, not the extension.
 val ublockVersion = "1.77.4"
 val ublockSha256 = "5ffd52b863d5a02a639423e90252f7a7f8866c5599e360970f4d1f69dfc4b74a"
 
-/** Filter lists switched on at first run, on top of uBlock Origin's own defaults. */
-val ublockExtraLists = listOf(
-    "adguard-generic",            // AdGuard Base ("AdGuard - Ads")
-    "adguard-mobile",             // AdGuard Mobile Ads
-    "adguard-spyware-url",        // URL tracking parameters
-    "ublock-cookies-adguard",     // cookie banners
-    "ublock-cookies-easylist",
-    "adguard-popup-overlays",
-    "adguard-mobile-app-banners",
-    "ublock-annoyances",
-    "easylist-notifications",     // notification-permission spam
+/** List file inside the release -> name in assets/filters. */
+val filterLists = mapOf(
+    "assets/thirdparties/easylist/easylist.txt" to "easylist.txt",
+    "assets/thirdparties/easylist/easyprivacy.txt" to "easyprivacy.txt",
+    "assets/thirdparties/pgl.yoyo.org/as/serverlist" to "peter-lowe.txt",
+    "assets/ublock/filters.min.txt" to "ublock-filters.txt",
+    "assets/ublock/privacy.min.txt" to "ublock-privacy.txt",
+    "assets/ublock/badware.min.txt" to "ublock-badware.txt",
+    "assets/ublock/quick-fixes.min.txt" to "ublock-quick-fixes.txt",
+    "assets/ublock/unbreak.min.txt" to "ublock-unbreak.txt",
+    "LICENSE.txt" to "LICENSE-uBlock.txt",
 )
 
-/**
- * Downloads the pinned uBlock Origin release, checks its SHA-256, unpacks it into generated
- * assets and switches on the extra lists in its assets.json.
- */
-abstract class PrepareUblock : DefaultTask() {
+/** Downloads the pinned uBlock Origin release, checks its SHA-256 and copies its filter lists into generated assets. */
+abstract class PrepareFilters : DefaultTask() {
     @get:Input abstract val version: Property<String>
     @get:Input abstract val sha256: Property<String>
-    @get:Input abstract val extraLists: ListProperty<String>
+    @get:Input abstract val lists: MapProperty<String, String>
     @get:OutputDirectory abstract val outputDir: DirectoryProperty
 
     @TaskAction
     fun run() {
         val out = outputDir.get().asFile
         out.deleteRecursively()
-        val dest = File(out, "extensions/ublock").apply { mkdirs() }
+        val dest = File(out, "filters").apply { mkdirs() }
         val cache = File(temporaryDir, "uBlock0_${version.get()}.xpi")
         if (!cache.exists()) {
             val url = "https://github.com/gorhill/uBlock/releases/download/${version.get()}/uBlock0_${version.get()}.firefox.signed.xpi"
@@ -58,43 +52,30 @@ abstract class PrepareUblock : DefaultTask() {
             throw GradleException("uBlock Origin download has SHA-256 $digest, expected ${sha256.get()}")
         }
         ZipFile(cache).use { zip ->
-            for (entry in zip.entries()) {
-                if (entry.isDirectory || entry.name.startsWith("META-INF/")) continue
-                val target = File(dest, entry.name)
-                require(target.canonicalPath.startsWith(dest.canonicalPath + File.separator)) { "Bad zip entry ${entry.name}" }
-                target.parentFile.mkdirs()
-                zip.getInputStream(entry).use { input -> target.outputStream().use { input.copyTo(it) } }
+            for ((from, to) in lists.get()) {
+                val entry = zip.getEntry(from) ?: throw GradleException("uBlock Origin release has no $from")
+                zip.getInputStream(entry).use { input -> File(dest, to).outputStream().use { input.copyTo(it) } }
             }
         }
-        // Turn extra lists on by removing their "off" flag.
-        val assetsJson = File(dest, "assets/assets.json")
-        @Suppress("UNCHECKED_CAST")
-        val json = JsonSlurper().parse(assetsJson) as MutableMap<String, Any?>
-        for (key in extraLists.get()) {
-            @Suppress("UNCHECKED_CAST")
-            val entry = json[key] as? MutableMap<String, Any?> ?: throw GradleException("uBlock Origin has no filter list '$key'")
-            entry.remove("off")
-        }
-        assetsJson.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(json)))
     }
 }
 
-val prepareUblock = tasks.register<PrepareUblock>("prepareUblock") {
+val prepareFilters = tasks.register<PrepareFilters>("prepareFilters") {
     version.set(ublockVersion)
     sha256.set(ublockSha256)
-    extraLists.set(ublockExtraLists)
-    outputDir.set(layout.buildDirectory.dir("generated/ublock-assets"))
+    lists.set(filterLists)
+    outputDir.set(layout.buildDirectory.dir("generated/filter-assets"))
 }
 
 androidComponents {
     onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(prepareUblock, PrepareUblock::outputDir)
+        variant.sources.assets?.addGeneratedSourceDirectory(prepareFilters, PrepareFilters::outputDir)
     }
 }
 
 android {
     namespace = "com.gr4nt.aurabrowser"
-    // GeckoView 162 and Compose 1.12 need API 37.2 to compile against; the app still targets 36.
+    // Compose 1.12 needs API 37.2 to compile against; the app still targets 36.
     compileSdk {
         version = release(37) {
             minorApiLevel = 2
@@ -106,8 +87,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // 2.8 was versionCode 13. 3.x starts at 300 so it installs over every 2.x build.
-        versionCode = 300
-        versionName = "3.0.0-phase5"
+        versionCode = 301
+        versionName = "3.0.0-webview"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -137,18 +118,6 @@ android {
         }
     }
 
-    // GeckoView ships native code for each ABI; one APK per ABI keeps each download small.
-    // The AAB lets Google Play do the same split automatically.
-    splits {
-        abi {
-            // Off for the AAB build (-PnoAbiSplits): AGP can't shrink resources for both at once.
-            isEnable = !project.hasProperty("noAbiSplits")
-            reset()
-            include("arm64-v8a", "armeabi-v7a", "x86_64")
-            isUniversalApk = false
-        }
-    }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -161,8 +130,6 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
-        // Compress GeckoView's native libraries inside the APK: roughly halves the download.
-        jniLibs.useLegacyPackaging = true
     }
 
     testOptions {
@@ -184,8 +151,8 @@ ksp {
 }
 
 dependencies {
-    // Engine
-    implementation("org.mozilla.geckoview:geckoview:$geckoViewVersion")
+    // Engine: Android System WebView, with AndroidX WebKit for profiles and document-start scripts
+    implementation("androidx.webkit:webkit:1.14.0")
 
     // Compose
     implementation(platform("androidx.compose:compose-bom:2026.08.00"))

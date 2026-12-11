@@ -145,7 +145,7 @@ fun BrowserRoot(vm: BrowserViewModel, windowSize: WindowSizeClass) {
         val haptics = rememberHaptics(settings.haptics)
         CompositionLocalProvider(LocalHaptics provides haptics) {
             val activity = context as? Activity
-            BackHandler(enabled = !overview && !menu && !library && !settingsOpen && !editing && vm.shieldPanel == null && !vm.downloadsOpen) {
+            BackHandler(enabled = !overview && !menu && !library && !settingsOpen && !editing && !vm.shieldPanelOpen && !vm.downloadsOpen) {
                 if (!vm.back()) activity?.moveTaskToBack(true)
             }
             // Light/dark status bar icons follow the chrome.

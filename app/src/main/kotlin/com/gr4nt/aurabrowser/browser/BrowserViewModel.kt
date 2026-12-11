@@ -28,6 +28,7 @@ import com.gr4nt.aurabrowser.data.db.TabRecord
 import com.gr4nt.aurabrowser.data.settings.AuraSettings
 import com.gr4nt.aurabrowser.data.settings.CookieMode
 import com.gr4nt.aurabrowser.data.settings.SettingsRepository
+import com.gr4nt.aurabrowser.engine.BlockerConfig
 import com.gr4nt.aurabrowser.engine.CookiePolicy
 import com.gr4nt.aurabrowser.engine.DarkPages
 import com.gr4nt.aurabrowser.engine.Engine
@@ -116,7 +117,8 @@ class BrowserViewModel @Inject constructor(
     private var popupPillJob: Job? = null
 
     /** A blocker panel (uBlock Origin's popup) to show in a sheet. */
-    var shieldPanel by mutableStateOf<EngineSession?>(null)
+    /** The shields panel for the selected tab is open. */
+    var shieldPanelOpen by mutableStateOf(false)
         private set
 
     private val popupRules: PopupRules = PopupRules(
@@ -138,31 +140,16 @@ class BrowserViewModel @Inject constructor(
     init {
         totalBlocked = prefs.getLong("blocked_total", 0L)
         engine.popupGate = createGate()
-        viewModelScope.launch { engine.blocker.panels.collect { shieldPanel = it } }
         viewModelScope.launch {
-            engine.blocker.tabRequests.collect { r ->
-                val cur = selected
-                if (r.session != null) {
-                    val tab = BrowserTab(UUID.randomUUID().toString(), r.session, cur?.groupId, null, "", parentId = cur?.id)
-                    attach(tab)
-                    tabs += tab
-                    shieldPanel?.close()
-                    shieldPanel = null
-                    select(tab.id)
-                } else if (r.url != null) {
-                    shieldPanel?.close()
-                    shieldPanel = null
-                    openInNewTab(r.url, background = false)
-                }
-            }
-        }
-        viewModelScope.launch {
-            var lastAdBlocking: Boolean? = null
             settings.collect { s ->
-                if (s.adBlocking != lastAdBlocking) {
-                    if (lastAdBlocking != null || !s.adBlocking) engine.blocker.setEnabled(s.adBlocking)
-                    lastAdBlocking = s.adBlocking
-                }
+                engine.blocker.configure(
+                    BlockerConfig(
+                        enabled = s.adBlocking,
+                        privacyLists = s.strictTracking,
+                        allowedSites = s.shieldsAllowList,
+                        customFilters = s.customFilters,
+                    ),
+                )
             }
         }
         viewModelScope.launch {
@@ -258,23 +245,27 @@ class BrowserViewModel @Inject constructor(
             toast("Open a page to see what was blocked on it")
             return
         }
-        if (!settings.value.adBlocking) {
-            toast("Ad blocking is off. Turn it on in Settings > Shields.")
-            return
-        }
-        engine.blocker.openPanel(tab.session)
+        shieldPanelOpen = true
     }
 
     fun closeShieldPanel() {
-        shieldPanel?.close()
-        shieldPanel = null
+        shieldPanelOpen = false
     }
 
-    /** Opens one of the blocker's own pages (filter lists, my filters) in a tab. */
-    fun openBlockerPage(page: String) {
-        val url = engine.blocker.dashboardUrl(page)
-        if (url == null) toast("The blocker is still starting. Try again in a moment.") else openInNewTab(url, background = false)
+    /** Turns Shields off (or back on) for the selected tab's site, then reloads it. */
+    fun setShieldsForSite(on: Boolean) {
+        val tab = selected ?: return
+        val site = PopupRules.siteOf(PopupRules.hostOf(tab.url())) ?: return
+        updateSettings { it.copy(shieldsAllowList = if (on) it.shieldsAllowList - site else it.shieldsAllowList + site) }
+        viewModelScope.launch {
+            delay(150)
+            tab.session.reload()
+        }
     }
+
+    fun removeShieldsException(site: String) = updateSettings { it.copy(shieldsAllowList = it.shieldsAllowList - site) }
+
+    fun setCustomFilters(text: String) = updateSettings { it.copy(customFilters = text) }
 
     // ---- Tabs -------------------------------------------------------------------------------
 
@@ -840,7 +831,6 @@ class BrowserViewModel @Inject constructor(
 
     override fun onCleared() {
         tabs.forEach { it.session.close() }
-        shieldPanel?.close()
         super.onCleared()
     }
 }

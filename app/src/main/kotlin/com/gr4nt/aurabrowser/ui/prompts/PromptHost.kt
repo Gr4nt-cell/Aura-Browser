@@ -216,7 +216,7 @@ private fun PermissionDialog(request: PromptRequest.Permission, done: () -> Unit
     }
 }
 
-/** Android runtime permissions that GeckoView needs (for example camera for a video call). */
+/** Android runtime permissions the engine needs (for example camera for a video call). */
 @Composable
 private fun AndroidPermissionRequest(request: PromptRequest.AndroidPermissions, done: () -> Unit) {
     val context = LocalContext.current

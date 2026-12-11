@@ -71,40 +71,27 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        # Separate runs: AGP 9 can't shrink resources for an AAB while ABI splits are on.
-        run: |
-          gradle --no-daemon -PnoAbiSplits :app:bundleRelease
-          gradle --no-daemon :app:assembleRelease
+        run: gradle --no-daemon :app:assembleRelease :app:bundleRelease
 
       - name: Verify APK signatures and collect outputs
         run: |
           BT="$ANDROID_HOME/build-tools/36.0.0"
           VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
           mkdir -p out
-          for APK in app/build/outputs/apk/release/*.apk; do
-            ABI=$(basename "$APK" | sed -E 's/app-(.*)-release.apk/\1/')
-            "$BT/apksigner" verify --print-certs "$APK" | head -3
-            "$BT/aapt2" dump badging "$APK" | grep -E "^package:|sdkVersion|targetSdkVersion|native-code" || true
-            ls -l "$APK"
-            echo "Largest entries in $ABI APK (compressed size, bytes):"
-            unzip -lv "$APK" | awk 'NR>3 && $3 ~ /^[0-9]+$/ {print $3, $1, $8}' | sort -nr | head -15
-            cp "$APK" "out/AuraBrowser-$VERSION-$ABI.apk"
-          done
+          APK=app/build/outputs/apk/release/app-release.apk
+          "$BT/apksigner" verify --print-certs "$APK" | head -3
+          "$BT/aapt2" dump badging "$APK" | grep -E "^package:|sdkVersion|targetSdkVersion|native-code" || true
+          ls -l "$APK"
+          echo "Largest entries in the APK (compressed size, bytes):"
+          unzip -lv "$APK" | awk 'NR>3 && $3 ~ /^[0-9]+$/ {print $3, $1, $8}' | sort -nr | head -15
+          cp "$APK" "out/AuraBrowser-$VERSION.apk"
           cp app/build/outputs/bundle/release/app-release.aab "out/AuraBrowser-$VERSION.aab"
           ls -l out
 
       - uses: actions/upload-artifact@v4
         with:
-          name: AuraBrowser-apk-arm64-v8a
-          path: out/*-arm64-v8a.apk
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: AuraBrowser-apk-other-abis
-          path: |
-            out/*-armeabi-v7a.apk
-            out/*-x86_64.apk
+          name: AuraBrowser-apk
+          path: out/*.apk
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4

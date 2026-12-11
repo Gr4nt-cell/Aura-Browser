@@ -16,3 +16,9 @@
 -dontwarn org.openjsse.**
 -dontwarn javax.annotation.**
 -dontwarn org.jetbrains.annotations.**
+
+# Methods the page script calls through addJavascriptInterface.
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+-keepattributes JavascriptInterface

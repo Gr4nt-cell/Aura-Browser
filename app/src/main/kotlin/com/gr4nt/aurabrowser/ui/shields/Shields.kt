@@ -9,6 +9,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -29,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,7 +49,6 @@ import androidx.compose.ui.unit.sp
 import com.gr4nt.aurabrowser.blocking.PopupRules
 import com.gr4nt.aurabrowser.browser.BrowserViewModel
 import com.gr4nt.aurabrowser.engine.EngineEvent
-import com.gr4nt.aurabrowser.engine.EngineSession
 import com.gr4nt.aurabrowser.ui.components.ChromeButton
 import com.gr4nt.aurabrowser.ui.components.GlassSheet
 import com.gr4nt.aurabrowser.ui.components.LocalHaptics
@@ -154,28 +157,77 @@ private fun PillAction(text: String, strong: Boolean = false, label: String = te
     }
 }
 
-/** uBlock Origin's own panel (per-site switch, element picker, counts), hosted in a glass sheet. */
+/** The shields panel: what was blocked on this page, and a per-site switch. */
 @Composable
 fun ShieldPanelSheet(vm: BrowserViewModel) {
-    val panel = vm.shieldPanel
-    var last by remember { mutableStateOf<EngineSession?>(null) }
-    if (panel != null) last = panel
-    val height = (LocalConfiguration.current.screenHeightDp * 0.62f).dp
-    GlassSheet(visible = panel != null, onDismiss = { vm.closeShieldPanel() }) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Text("Shields", style = MaterialTheme.typography.titleMedium, color = Aura.colors.text)
-            Text(
-                "Done",
-                style = MaterialTheme.typography.labelLarge,
-                color = Aura.colors.accent,
-                modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { vm.closeShieldPanel() }.padding(8.dp),
-            )
-        }
-        val s = last
-        if (s != null) {
-            Box(Modifier.fillMaxWidth().height(height).padding(horizontal = 8.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(22.dp)).testTag("shield_panel")) {
-                vm.engine.View(s, Modifier.fillMaxWidth().height(height), bottomInsetPx = 0, liveBackdrop = false)
+    val c = Aura.colors
+    val tab = vm.selected
+    val settings by vm.settings.collectAsState()
+    val ready by vm.engine.blocker.ready.collectAsState()
+    GlassSheet(visible = vm.shieldPanelOpen && tab != null, onDismiss = { vm.closeShieldPanel() }, modifier = Modifier.testTag("shield_panel")) {
+        tab ?: return@GlassSheet
+        val state by tab.session.state.collectAsState()
+        val site = PopupRules.siteOf(PopupRules.hostOf(state.url)) ?: ""
+        val siteOn = settings.adBlocking && site !in settings.shieldsAllowList
+        val hosts = remember(state.blockedBadge, vm.shieldPanelOpen) { tab.session.blockedHosts().entries.sortedByDescending { it.value }.take(12) }
+        val total = hosts.sumOf { it.value }
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Shields", style = MaterialTheme.typography.titleMedium, color = c.text)
+                    Text(site, style = MaterialTheme.typography.bodySmall, color = c.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(
+                    "Done",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = c.accent,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable { vm.closeShieldPanel() }.padding(8.dp),
+                )
             }
+            Spacer(Modifier.height(12.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.fill).padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        when {
+                            !settings.adBlocking -> "Shields are off"
+                            !siteOn -> "Shields are off for this site"
+                            total == 0 -> "Nothing blocked yet"
+                            else -> "$total ads and trackers blocked"
+                        },
+                        style = MaterialTheme.typography.titleSmall,
+                        color = c.text,
+                    )
+                    Text(
+                        if (!ready && settings.adBlocking) "Filter lists are loading…" else "On this page",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.secondaryText,
+                    )
+                }
+                if (settings.adBlocking) {
+                    androidx.compose.material3.Switch(
+                        checked = siteOn,
+                        onCheckedChange = { vm.setShieldsForSite(it) },
+                        modifier = Modifier.testTag("shields_site_switch"),
+                    )
+                }
+            }
+            if (hosts.isNotEmpty() && siteOn) {
+                Spacer(Modifier.height(12.dp))
+                Text("BLOCKED", style = MaterialTheme.typography.labelSmall, color = c.secondaryText)
+                Spacer(Modifier.height(4.dp))
+                Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState())) {
+                    hosts.forEach { (host, n) ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(host, style = MaterialTheme.typography.bodyMedium, color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text(n.toString(), style = MaterialTheme.typography.labelMedium, color = c.secondaryText)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
         }
     }
 }

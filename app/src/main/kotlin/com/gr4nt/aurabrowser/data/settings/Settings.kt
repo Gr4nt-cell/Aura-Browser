@@ -59,6 +59,10 @@ data class AuraSettings(
     val cookies: CookieMode = CookieMode.IsolateThirdParty,
     /** Strict tracking protection: trackers, fingerprinters, cryptominers, social trackers. */
     val strictTracking: Boolean = true,
+    /** Sites (registrable domains) where Shields are off. */
+    val shieldsAllowList: Set<String> = emptySet(),
+    /** The user's own filter rules, one per line (Adblock Plus syntax). */
+    val customFilters: String = "",
     /** Sites (registrable domains) allowed to open pop-ups. */
     val popupAllowList: Set<String> = emptySet(),
     /** Connections per download, 1–32. */
@@ -98,6 +102,8 @@ class SettingsRepository(private val context: Context) {
         val cookies = stringPreferencesKey("cookie_mode")
         val strict = booleanPreferencesKey("strict_tracking")
         val popupAllow = stringSetPreferencesKey("popup_allow")
+        val shieldsAllow = stringSetPreferencesKey("shields_allow")
+        val customFilters = stringPreferencesKey("custom_filters")
         val dlConnections = intPreferencesKey("dl_connections")
         val dlSpeed = intPreferencesKey("dl_speed_kb")
         val dlWifi = booleanPreferencesKey("dl_wifi_only")
@@ -137,6 +143,8 @@ class SettingsRepository(private val context: Context) {
             cookies = enumOr(p[K.cookies], d.cookies),
             strictTracking = p[K.strict] ?: d.strictTracking,
             popupAllowList = p[K.popupAllow] ?: d.popupAllowList,
+            shieldsAllowList = p[K.shieldsAllow] ?: d.shieldsAllowList,
+            customFilters = p[K.customFilters] ?: d.customFilters,
             downloadConnections = (p[K.dlConnections] ?: d.downloadConnections).coerceIn(1, 32),
             downloadSpeedLimitKb = p[K.dlSpeed] ?: d.downloadSpeedLimitKb,
             downloadWifiOnly = p[K.dlWifi] ?: d.downloadWifiOnly,
@@ -169,6 +177,8 @@ class SettingsRepository(private val context: Context) {
         p[K.cookies] = n.cookies.name
         p[K.strict] = n.strictTracking
         p[K.popupAllow] = n.popupAllowList
+        p[K.shieldsAllow] = n.shieldsAllowList
+        p[K.customFilters] = n.customFilters
         p[K.dlConnections] = n.downloadConnections
         p[K.dlSpeed] = n.downloadSpeedLimitKb
         p[K.dlWifi] = n.downloadWifiOnly

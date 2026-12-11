@@ -7,8 +7,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /**
- * The browser talks to the web engine only through [Engine] and [EngineSession], so GeckoView
- * can be swapped for Android WebView (or anything else) without touching the UI.
+ * The browser talks to the web engine only through [Engine] and [EngineSession], so the engine
+ * (Android System WebView) can be swapped without touching the UI.
  */
 interface Engine {
     /** Creates a session. [openNow] is false only for sessions handed back to the engine for a new window. */
@@ -16,7 +16,7 @@ interface Engine {
 
     fun applySettings(settings: EngineSettings)
 
-    /** Ad/tracker blocker (uBlock Origin for Gecko). */
+    /** Ad and tracker blocker. */
     val blocker: ContentBlocker
 
     /** Decides about pop-ups, tab-unders and redirects. Set by the browser. */
@@ -59,24 +59,26 @@ interface PopupGate {
     object AllowAll : PopupGate
 }
 
-/** The bundled content blocker. Its own panel (per-site switch, element picker, lists) is a web page. */
+/** The built-in ad and tracker blocker (Aura Shields, filter lists in assets/filters). */
 interface ContentBlocker {
-    /** Panels the blocker wants shown (its popup). Each is a session to display in a sheet. */
-    val panels: kotlinx.coroutines.flow.SharedFlow<EngineSession>
+    /** True once the filter lists are loaded. */
+    val ready: StateFlow<Boolean>
 
-    /** Pages the blocker wants opened in a tab (dashboard, logger). */
-    val tabRequests: kotlinx.coroutines.flow.SharedFlow<TabRequest>
+    /** Number of network and cosmetic rules loaded. */
+    val ruleCount: StateFlow<Int>
 
-    val installed: StateFlow<Boolean>
-
-    fun openPanel(forSession: EngineSession)
-    fun setEnabled(enabled: Boolean)
-
-    /** URL of one of the blocker's own pages, e.g. "1p-filters.html" for custom filters. */
-    fun dashboardUrl(page: String): String?
+    fun configure(config: BlockerConfig)
 }
 
-data class TabRequest(val session: EngineSession?, val url: String?)
+data class BlockerConfig(
+    val enabled: Boolean = true,
+    /** EasyPrivacy and uBlock's privacy list (trackers, fingerprinting, analytics). */
+    val privacyLists: Boolean = true,
+    /** Sites (registrable domains) where nothing is blocked. */
+    val allowedSites: Set<String> = emptySet(),
+    /** The user's own filters, one per line. */
+    val customFilters: String = "",
+)
 
 enum class DarkPages { System, Light, Dark }
 
@@ -91,7 +93,7 @@ data class PageState(
     val desktopMode: Boolean = false,
     val fullscreen: Boolean = false,
     val findResult: FindResult? = null,
-    /** Count shown on the shield icon (uBlock Origin's badge for this page). */
+    /** Count shown on the shield icon: ads and trackers blocked on this page. */
     val blockedBadge: String = "",
 )
 
@@ -120,6 +122,9 @@ interface EngineSession {
      * Throws IOException when no frame on the page has it (for example a streaming MediaSource).
      */
     suspend fun readBlob(url: String, write: suspend (ByteArray) -> Unit): String
+
+    /** Hosts blocked on the current page, with counts (for the shields panel). */
+    fun blockedHosts(): Map<String, Int>
 }
 
 enum class MediaKind { Video, Audio, Hls, Dash, Blob, Data;

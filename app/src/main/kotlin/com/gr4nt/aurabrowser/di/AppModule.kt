@@ -6,7 +6,7 @@ import com.gr4nt.aurabrowser.data.db.AuraDatabase
 import com.gr4nt.aurabrowser.data.settings.SettingsRepository
 import com.gr4nt.aurabrowser.download.DownloadDatabase
 import com.gr4nt.aurabrowser.engine.Engine
-import com.gr4nt.aurabrowser.engine.gecko.GeckoEngine
+import com.gr4nt.aurabrowser.engine.web.WebEngine
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -20,7 +20,7 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 object AppModule {
     @Provides @Singleton
-    fun engine(@ApplicationContext context: Context): Engine = GeckoEngine(context)
+    fun engine(@ApplicationContext context: Context): Engine = WebEngine(context)
 
     @Provides @Singleton
     fun database(@ApplicationContext context: Context): AuraDatabase =
