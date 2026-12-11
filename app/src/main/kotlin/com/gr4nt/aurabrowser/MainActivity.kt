@@ -29,6 +29,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Hardware-keyboard shortcuts run before the page sees the key. */
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+            val ctrl = event.isCtrlPressed || event.isMetaPressed
+            val fKey = event.keyCode == android.view.KeyEvent.KEYCODE_F5 || event.keyCode == android.view.KeyEvent.KEYCODE_F6
+            if ((ctrl || event.isAltPressed || fKey) && vm.shortcut(event.keyCode, ctrl, event.isShiftPressed, event.isAltPressed)) return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         handleIntent(intent)

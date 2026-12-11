@@ -77,6 +77,11 @@ fun SettingsScreen(vm: BrowserViewModel, onClose: () -> Unit) {
                         }
                     }
                     Spacer(Modifier.height(6.dp))
+                    Text("Window layout", style = MaterialTheme.typography.bodyMedium, color = c.secondaryText)
+                    Spacer(Modifier.height(8.dp))
+                    SegmentedControl(listOf("Automatic", "Phone", "Desktop"), s.layoutMode.ordinal, { i -> vm.updateSettings { it.copy(layoutMode = com.gr4nt.aurabrowser.data.settings.LayoutMode.entries[i]) } }, Modifier.fillMaxWidth())
+                    Note("Automatic uses the desktop layout on tablets, foldables and large windows.")
+                    ToggleRow("Tabs in sidebar (desktop layout)", s.sidebarTabs) { v -> vm.updateSettings { it.copy(sidebarTabs = v) } }
                     ToggleRow("Vertical tabs in overview", s.verticalTabs) { v -> vm.updateSettings { it.copy(verticalTabs = v) } }
                     ToggleRow("Reopen tabs at launch", s.restoreTabs) { v -> vm.updateSettings { it.copy(restoreTabs = v) } }
                 }

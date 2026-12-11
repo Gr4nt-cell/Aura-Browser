@@ -46,6 +46,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import com.gr4nt.aurabrowser.browser.BrowserViewModel
 import com.gr4nt.aurabrowser.browser.UiEvent
 import com.gr4nt.aurabrowser.data.settings.TabBarLayout
+import com.gr4nt.aurabrowser.data.settings.LayoutMode
+import com.gr4nt.aurabrowser.ui.desktop.DesktopBrowser
 import com.gr4nt.aurabrowser.ui.components.LocalHaptics
 import com.gr4nt.aurabrowser.ui.components.rememberHaptics
 import com.gr4nt.aurabrowser.ui.downloads.DownloadsScreen
@@ -66,8 +68,8 @@ import com.gr4nt.aurabrowser.ui.theme.Springs
 import kotlinx.coroutines.launch
 
 /**
- * Top of the UI. Phase 1 uses the phone layout at every size; Phase 5 adds the macOS-style layout
- * for medium and expanded widths (chosen by WindowSizeClass, not device type).
+ * Top of the UI: the phone layout on compact widths and the desktop layout on medium and expanded
+ * widths (chosen by WindowSizeClass, not device type; can be forced in Settings).
  */
 @Composable
 fun BrowserRoot(vm: BrowserViewModel, windowSize: WindowSizeClass) {
@@ -79,12 +81,25 @@ fun BrowserRoot(vm: BrowserViewModel, windowSize: WindowSizeClass) {
     LaunchedEffect(windowSize.widthSizeClass) {
         vm.largeScreen = windowSize.widthSizeClass == WindowWidthSizeClass.Expanded
     }
+    // Phone layout on compact widths, desktop layout on medium/expanded (tablets, foldables, big windows).
+    val desktop = when (settings.layoutMode) {
+        LayoutMode.Phone -> false
+        LayoutMode.Desktop -> true
+        LayoutMode.Automatic -> windowSize.widthSizeClass != WindowWidthSizeClass.Compact
+    }
 
     var overview by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var library by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf(false) }
+    LaunchedEffect(vm.addressEditRequest) { if (vm.addressEditRequest > 0) editing = true }
+    LaunchedEffect(vm.overviewRequest) {
+        if (vm.overviewRequest > 0) {
+            vm.captureThumbnail()
+            overview = !overview
+        }
+    }
 
     var askedPermissions by remember { mutableStateOf(false) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { }
@@ -157,13 +172,18 @@ fun BrowserRoot(vm: BrowserViewModel, windowSize: WindowSizeClass) {
                             openShield = { vm.openShieldPanel() },
                         )
                     }
-                    PhoneBrowser(
-                        vm = vm,
-                        tab = tab,
-                        layout = settings.tabBarLayout,
-                        blur = settings.glassBlurOverPages && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
-                        actions = actions,
-                    )
+                    val blur = settings.glassBlurOverPages && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                    if (desktop) {
+                        DesktopBrowser(vm = vm, tab = tab, blur = blur, actions = actions)
+                    } else {
+                        PhoneBrowser(
+                            vm = vm,
+                            tab = tab,
+                            layout = settings.tabBarLayout,
+                            blur = blur,
+                            actions = actions,
+                        )
+                    }
                 }
 
                 PopupPill(vm, Modifier.align(Alignment.TopCenter))
@@ -174,7 +194,7 @@ fun BrowserRoot(vm: BrowserViewModel, windowSize: WindowSizeClass) {
                         Modifier
                             .align(Alignment.BottomEnd)
                             .windowInsetsPadding(WindowInsets.navigationBars)
-                            .padding(end = 16.dp, bottom = if (settings.tabBarLayout == TabBarLayout.Top) 24.dp else 96.dp),
+                            .padding(end = 16.dp, bottom = if (desktop || settings.tabBarLayout == TabBarLayout.Top) 24.dp else 96.dp),
                     )
                 }
 
@@ -185,7 +205,7 @@ fun BrowserRoot(vm: BrowserViewModel, windowSize: WindowSizeClass) {
                     AddressEditor(
                         vm = vm,
                         initial = current?.url().orEmpty(),
-                        atTop = settings.tabBarLayout == TabBarLayout.Top,
+                        atTop = desktop || settings.tabBarLayout == TabBarLayout.Top,
                         onClose = { editing = false },
                     )
                 }

@@ -16,8 +16,8 @@ The rewrite is built in phases. Each phase is pushed to `rewrite/3.0` and CI bui
 | 2 | Bundled uBlock Origin, pop-up blocker, shields, element picker, HTTPS-only, cookie and fingerprinting protection | built |
 | 3 | Multi-connection download manager | built |
 | 4 | Media detection (video, audio, HLS, DASH, blob: and data: URLs), stream saving with lossless MP4 remux via MediaMuxer. DRM-protected and encrypted streams are refused; YouTube is excluded | built |
-| 5 | Tablet, foldable and desktop (macOS-style) layout | next |
-| 6 | Polish, remaining features, UI tests, performance | |
+| 5 | Tablet, foldable and desktop layout: chosen by WindowSizeClass (medium and expanded widths) or forced in Settings; toolbar with centred address field, tab strip, sidebar with tab groups, bookmarks, Reading List and history; hardware-keyboard shortcuts | built |
+| 6 | Polish, remaining features, UI tests, performance | next |
 
 ## Stack
 

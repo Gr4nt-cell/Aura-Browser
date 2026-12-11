@@ -37,38 +37,42 @@ import java.util.Date
 @Composable
 fun LibrarySheet(vm: BrowserViewModel, visible: Boolean, onDismiss: () -> Unit) {
     var page by remember { mutableIntStateOf(0) }
-    val bookmarks by vm.bookmarks.collectAsState()
-    val reading by vm.readingList.collectAsState()
-    val history by vm.history.collectAsState()
     GlassSheet(visible = visible, onDismiss = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp)) {
             SegmentedControl(listOf("Bookmarks", "Reading List", "History"), page, { page = it }, Modifier.fillMaxWidth())
             Spacer(Modifier.height(8.dp))
-            Box(Modifier.fillMaxWidth().height(440.dp)) {
-                LazyColumn(Modifier.fillMaxWidth()) {
-                    when (page) {
-                        0 -> {
-                            if (bookmarks.isEmpty()) item { Empty("No bookmarks yet. Use the page menu to add one.") }
-                            items(bookmarks, key = { "b${it.id}" }) { b ->
-                                LibraryRow(b.title, b.url, if (b.favorite) "Favorite" else null, onOpen = { vm.submit(b.url); onDismiss() }, onDelete = { vm.removeBookmark(b.id) })
-                            }
-                        }
-                        1 -> {
-                            if (reading.isEmpty()) item { Empty("Pages you add to the Reading List appear here.") }
-                            items(reading, key = { "r${it.url}" }) { r ->
-                                LibraryRow(r.title, r.url, if (r.read) "Read" else null, onOpen = { vm.submit(r.url); onDismiss() }, onDelete = { vm.removeReadingItem(r.url) })
-                            }
-                        }
-                        else -> {
-                            if (history.isEmpty()) item { Empty("No history.") } else item {
-                                Text("Clear History", color = Aura.colors.danger, style = MaterialTheme.typography.labelLarge, modifier = Modifier.clickable { vm.clearHistory() }.padding(vertical = 10.dp))
-                            }
-                            items(history, key = { "h${it.url}" }) { h ->
-                                val time = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(h.lastVisited))
-                                LibraryRow(h.title, h.url, time, onOpen = { vm.submit(h.url); onDismiss() }, onDelete = { vm.removeHistory(h.url) })
-                            }
-                        }
-                    }
+            LibraryList(vm, page, onOpened = onDismiss, modifier = Modifier.fillMaxWidth().height(440.dp))
+        }
+    }
+}
+
+/** The list for one Library page (0 Bookmarks, 1 Reading List, 2 History); also used by the desktop sidebar. */
+@Composable
+fun LibraryList(vm: BrowserViewModel, page: Int, onOpened: () -> Unit, modifier: Modifier = Modifier) {
+    val bookmarks by vm.bookmarks.collectAsState()
+    val reading by vm.readingList.collectAsState()
+    val history by vm.history.collectAsState()
+    LazyColumn(modifier) {
+        when (page) {
+            0 -> {
+                if (bookmarks.isEmpty()) item { Empty("No bookmarks yet. Use the page menu to add one.") }
+                items(bookmarks, key = { "b${it.id}" }) { b ->
+                    LibraryRow(b.title, b.url, if (b.favorite) "Favorite" else null, onOpen = { vm.submit(b.url); onOpened() }, onDelete = { vm.removeBookmark(b.id) })
+                }
+            }
+            1 -> {
+                if (reading.isEmpty()) item { Empty("Pages you add to the Reading List appear here.") }
+                items(reading, key = { "r${it.url}" }) { r ->
+                    LibraryRow(r.title, r.url, if (r.read) "Read" else null, onOpen = { vm.submit(r.url); onOpened() }, onDelete = { vm.removeReadingItem(r.url) })
+                }
+            }
+            else -> {
+                if (history.isEmpty()) item { Empty("No history.") } else item {
+                    Text("Clear History", color = Aura.colors.danger, style = MaterialTheme.typography.labelLarge, modifier = Modifier.clickable { vm.clearHistory() }.padding(vertical = 10.dp))
+                }
+                items(history, key = { "h${it.url}" }) { h ->
+                    val time = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(h.lastVisited))
+                    LibraryRow(h.title, h.url, time, onOpen = { vm.submit(h.url); onOpened() }, onDelete = { vm.removeHistory(h.url) })
                 }
             }
         }

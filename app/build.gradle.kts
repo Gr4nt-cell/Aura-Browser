@@ -107,7 +107,7 @@ android {
         targetSdk = 36
         // 2.8 was versionCode 13. 3.x starts at 300 so it installs over every 2.x build.
         versionCode = 300
-        versionName = "3.0.0-phase4"
+        versionName = "3.0.0-phase5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

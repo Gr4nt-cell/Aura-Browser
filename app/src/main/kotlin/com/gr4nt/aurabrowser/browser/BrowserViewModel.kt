@@ -312,6 +312,85 @@ class BrowserViewModel @Inject constructor(
     /** Set by the UI from the window size class. */
     var largeScreen by mutableStateOf(false)
 
+    /** Desktop layout: the sidebar is open. */
+    var sidebarOpen by mutableStateOf(false)
+    /** Bumped to ask the UI to open the address editor / tab overview (keyboard shortcuts). */
+    var addressEditRequest by mutableStateOf(0)
+    var overviewRequest by mutableStateOf(0)
+
+    /** The tabs shown in the desktop tab strip: same private/normal set and group as the selected tab. */
+    fun stripTabs(): List<BrowserTab> {
+        val cur = selected ?: return emptyList()
+        return tabs.filter { it.isPrivate == cur.isPrivate && it.groupId == cur.groupId }
+    }
+
+    /** Opens the first tab of a group (null = tabs without a group), or a new one in it. */
+    fun openGroup(groupId: Long?, private: Boolean = false) {
+        val target = tabs.lastOrNull { it.isPrivate == private && it.groupId == groupId }
+        if (target != null) select(target.id) else newTab(private = private, groupId = groupId)
+    }
+
+    /**
+     * Keyboard shortcuts for hardware keyboards (tablets, Chromebooks, desktop mode).
+     * Returns true when the key was used.
+     */
+    fun shortcut(keyCode: Int, ctrl: Boolean, shift: Boolean, alt: Boolean): Boolean {
+        val tab = selected
+        fun edit() { addressEditRequest++ }
+        if (alt && !ctrl) {
+            when (keyCode) {
+                android.view.KeyEvent.KEYCODE_DPAD_LEFT -> { tab?.session?.goBack(); return true }
+                android.view.KeyEvent.KEYCODE_DPAD_RIGHT -> { tab?.session?.goForward(); return true }
+                android.view.KeyEvent.KEYCODE_D -> { edit(); return true }
+            }
+            return false
+        }
+        if (!ctrl) {
+            return when (keyCode) {
+                android.view.KeyEvent.KEYCODE_F5 -> { tab?.session?.reload(); true }
+                android.view.KeyEvent.KEYCODE_F6 -> { edit(); true }
+                else -> false
+            }
+        }
+        when (keyCode) {
+            android.view.KeyEvent.KEYCODE_T -> { newTab(private = tab?.isPrivate == true); edit() }
+            android.view.KeyEvent.KEYCODE_N -> if (shift) { newTab(private = true); edit() } else { newTab(private = false); edit() }
+            android.view.KeyEvent.KEYCODE_W -> tab?.let { closeTab(it.id) }
+            android.view.KeyEvent.KEYCODE_L -> if (shift) sidebarOpen = !sidebarOpen else edit()
+            android.view.KeyEvent.KEYCODE_K, android.view.KeyEvent.KEYCODE_E -> edit()
+            android.view.KeyEvent.KEYCODE_R -> tab?.session?.reload()
+            android.view.KeyEvent.KEYCODE_F -> openFind()
+            android.view.KeyEvent.KEYCODE_D -> addBookmark(favorite = false)
+            android.view.KeyEvent.KEYCODE_J -> downloadsOpen = true
+            android.view.KeyEvent.KEYCODE_BACKSLASH -> if (shift) overviewRequest++ else return false
+            android.view.KeyEvent.KEYCODE_LEFT_BRACKET -> tab?.session?.goBack()
+            android.view.KeyEvent.KEYCODE_RIGHT_BRACKET -> tab?.session?.goForward()
+            android.view.KeyEvent.KEYCODE_TAB -> cycleStrip(if (shift) -1 else 1)
+            android.view.KeyEvent.KEYCODE_PAGE_DOWN -> cycleStrip(1)
+            android.view.KeyEvent.KEYCODE_PAGE_UP -> cycleStrip(-1)
+            android.view.KeyEvent.KEYCODE_EQUALS, android.view.KeyEvent.KEYCODE_PLUS, android.view.KeyEvent.KEYCODE_NUMPAD_ADD ->
+                setTextScale(settings.value.textScale + 0.1f)
+            android.view.KeyEvent.KEYCODE_MINUS, android.view.KeyEvent.KEYCODE_NUMPAD_SUBTRACT -> setTextScale(settings.value.textScale - 0.1f)
+            android.view.KeyEvent.KEYCODE_0 -> setTextScale(1f)
+            in android.view.KeyEvent.KEYCODE_1..android.view.KeyEvent.KEYCODE_9 -> {
+                val strip = stripTabs()
+                val n = keyCode - android.view.KeyEvent.KEYCODE_1
+                val t = if (keyCode == android.view.KeyEvent.KEYCODE_9) strip.lastOrNull() else strip.getOrNull(n)
+                t?.let { select(it.id) }
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    /** Ctrl+Tab: next tab in the strip, wrapping around. */
+    private fun cycleStrip(direction: Int) {
+        val strip = stripTabs()
+        if (strip.size < 2) return
+        val i = strip.indexOfFirst { it.id == selectedId }
+        select(strip[(i + direction + strip.size) % strip.size].id)
+    }
+
     fun select(id: String) {
         val old = selected
         val tab = tabs.firstOrNull { it.id == id } ?: return
