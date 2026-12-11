@@ -73,7 +73,8 @@ android {
 
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
-        jniLibs.useLegacyPackaging = false
+        // Compress GeckoView's native libraries inside the APK: roughly halves the download.
+        jniLibs.useLegacyPackaging = true
     }
 
     testOptions {
