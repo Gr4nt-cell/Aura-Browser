@@ -13,6 +13,12 @@ import com.gr4nt.aurabrowser.blocking.PopupRules
 import com.gr4nt.aurabrowser.data.UrlInput
 import com.gr4nt.aurabrowser.download.AuraDownloads
 import com.gr4nt.aurabrowser.download.NewDownload
+import com.gr4nt.aurabrowser.download.Inspection
+import com.gr4nt.aurabrowser.download.StreamInspector
+import com.gr4nt.aurabrowser.download.StreamOption
+import com.gr4nt.aurabrowser.engine.MediaCandidate
+import com.gr4nt.aurabrowser.engine.MediaKind
+import com.gr4nt.aurabrowser.media.MediaPolicy
 import com.gr4nt.aurabrowser.data.db.AuraDatabase
 import com.gr4nt.aurabrowser.data.db.Bookmark
 import com.gr4nt.aurabrowser.data.db.HistoryEntry
@@ -75,6 +81,10 @@ class BrowserViewModel @Inject constructor(
     /** The Downloads screen, and the add-download sheet with a URL to prefill (null = closed). */
     var downloadsOpen by mutableStateOf(false)
     var addDownloadUrl by mutableStateOf<String?>(null)
+
+    /** The media sheet for the selected tab. */
+    var mediaSheetOpen by mutableStateOf(false)
+    private val inspector by lazy { StreamInspector(engine.transport) }
 
     val settings: StateFlow<AuraSettings> =
         settingsRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AuraSettings())
@@ -591,7 +601,95 @@ class BrowserViewModel @Inject constructor(
                 countBlocked(tab, 1)
                 showBlockedPopup(tab, e)
             }
+            is EngineEvent.PageStarted -> {
+                val page = e.url.substringBefore('#')
+                if (page != tab.mediaPage) {
+                    tab.mediaPage = page
+                    tab.media.clear()
+                    tab.mediaProtected = false
+                }
+            }
+            is EngineEvent.MediaFound -> {
+                if (!MediaPolicy.allowedOn(hostOf(tab.url()))) return
+                if (tab.media.none { it.url == e.media.url } && tab.media.size < 50) tab.media += e.media
+            }
+            EngineEvent.MediaProtected -> tab.mediaProtected = true
         }
+    }
+
+    private fun hostOf(url: String): String? = runCatching { Uri.parse(url).host }.getOrNull()
+
+    // ---- Media ----------------------------------------------------------------------------------
+
+    /** Reads an HLS/DASH manifest and returns the qualities to offer (or why it can't be saved). */
+    suspend fun inspectStream(candidate: MediaCandidate): Inspection {
+        val tab = selected ?: return Inspection.Failed("No page")
+        if (tab.mediaProtected) return Inspection.Protected
+        val headers = buildMap { tab.url().takeIf { it.startsWith("http") }?.let { put("Referer", it) } }
+        return inspector.inspect(candidate.url, candidate.kind == MediaKind.Dash, headers, tab.isPrivate)
+    }
+
+    /** Saves a plain file, a data: URL or a blob: URL found on the page. */
+    fun saveMedia(candidate: MediaCandidate) {
+        val tab = selected ?: return
+        if (tab.mediaProtected) {
+            _events.tryEmit(UiEvent.Toast(MediaPolicy.PROTECTED_MESSAGE))
+            return
+        }
+        val title = candidate.title.ifBlank { tab.title() }
+        viewModelScope.launch {
+            try {
+                val entity = when (candidate.kind) {
+                    MediaKind.Data -> downloads.saveData(candidate.url, title)
+                    MediaKind.Blob -> downloads.saveBlob(tab.session, candidate.url, candidate.mime, title)
+                    else -> downloads.add(
+                        NewDownload(
+                            url = candidate.url,
+                            mimeType = candidate.mime.ifBlank { null },
+                            fileName = mediaFileName(title, candidate),
+                            referer = tab.url().takeIf { it.startsWith("http") },
+                            private = tab.isPrivate,
+                        ),
+                    )
+                }
+                _events.tryEmit(UiEvent.NotificationPermission)
+                _events.tryEmit(UiEvent.Toast("Saving ${entity.fileName}"))
+            } catch (e: Exception) {
+                _events.tryEmit(UiEvent.Toast(e.message ?: "Couldn't save this media"))
+            }
+        }
+    }
+
+    /** Saves the chosen quality of an HLS/DASH stream. */
+    fun saveStream(candidate: MediaCandidate, option: StreamOption) {
+        val tab = selected ?: return
+        if (tab.mediaProtected) {
+            _events.tryEmit(UiEvent.Toast(MediaPolicy.PROTECTED_MESSAGE))
+            return
+        }
+        viewModelScope.launch {
+            val entity = downloads.addStream(
+                option.spec,
+                candidate.title.ifBlank { tab.title() },
+                option.audioOnly,
+                tab.url().takeIf { it.startsWith("http") },
+                tab.isPrivate,
+            )
+            _events.tryEmit(UiEvent.NotificationPermission)
+            _events.tryEmit(UiEvent.Toast("Saving ${entity.fileName}"))
+        }
+    }
+
+    private fun mediaFileName(title: String, c: MediaCandidate): String? {
+        val fromUrl = c.url.substringBefore('?').substringAfterLast('/')
+        if (fromUrl.contains('.') && fromUrl.length in 3..120) return null
+        val ext = when {
+            c.mime.contains("webm") -> "webm"
+            c.mime.contains("mpeg") -> "mp3"
+            c.kind == MediaKind.Audio -> "m4a"
+            else -> "mp4"
+        }
+        return title.take(100).ifBlank { "media" } + "." + ext
     }
 
     private fun countBlocked(tab: BrowserTab, n: Int) {
@@ -608,9 +706,14 @@ class BrowserViewModel @Inject constructor(
     /** Hands a page's download to Aura's download manager, reusing the connection the page opened. */
     private fun startDownload(e: EngineEvent.Download) {
         val scheme = e.url.substringBefore(':').lowercase()
+        if (scheme == "data" || scheme == "blob") {
+            e.response?.close()
+            saveMedia(MediaCandidate(e.url, e.contentType.orEmpty(), if (scheme == "data") MediaKind.Data else MediaKind.Blob, -1, ""))
+            return
+        }
         if (scheme != "http" && scheme != "https" && scheme != "ftp") {
             e.response?.close()
-            _events.tryEmit(UiEvent.Toast("Saving blob and data links arrives with the media downloader"))
+            _events.tryEmit(UiEvent.Toast("Aura can't save this kind of link"))
             return
         }
         viewModelScope.launch {

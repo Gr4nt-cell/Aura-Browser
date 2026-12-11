@@ -15,8 +15,8 @@ The rewrite is built in phases. Each phase is pushed to `rewrite/3.0` and CI bui
 | 1 | GeckoView engine behind `EngineSession`, phone UI shell (3 tab-bar layouts, glass bars, tab overview with groups and private tabs, start page, page menu, uploads with camera/files/photo picker, settings) | built |
 | 2 | Bundled uBlock Origin, pop-up blocker, shields, element picker, HTTPS-only, cookie and fingerprinting protection | built |
 | 3 | Multi-connection download manager | built |
-| 4 | Media detection and HLS/DASH saving (never DRM-protected streams) | next |
-| 5 | Tablet, foldable and desktop (macOS-style) layout | |
+| 4 | Media detection (video, audio, HLS, DASH, blob: and data: URLs), stream saving with lossless MP4 remux via MediaMuxer. DRM-protected and encrypted streams are refused; YouTube is excluded | built |
+| 5 | Tablet, foldable and desktop (macOS-style) layout | next |
 | 6 | Polish, remaining features, UI tests, performance | |
 
 ## Stack

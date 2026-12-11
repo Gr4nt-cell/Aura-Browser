@@ -28,7 +28,9 @@ object AppModule {
 
     @Provides @Singleton
     fun downloadDatabase(@ApplicationContext context: Context): DownloadDatabase =
-        Room.databaseBuilder(context, DownloadDatabase::class.java, "downloads.db").build()
+        Room.databaseBuilder(context, DownloadDatabase::class.java, "downloads.db")
+            .addMigrations(DownloadDatabase.MIGRATION_1_2)
+            .build()
 
     @Provides @Singleton
     fun settings(@ApplicationContext context: Context): SettingsRepository = SettingsRepository(context)

@@ -37,7 +37,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
+import kotlinx.coroutines.ensureActive
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -153,6 +155,99 @@ class AuraDownloads @Inject constructor(
         return entity.copy(id = id)
     }
 
+    /** Saves an HLS/DASH stream (never one that is DRM-protected or encrypted). */
+    suspend fun addStream(spec: StreamSpec, title: String, audioOnly: Boolean, referer: String?, private: Boolean): DownloadEntity {
+        val ext = when {
+            spec.webm -> "webm"
+            audioOnly -> "m4a"
+            else -> "mp4"
+        }
+        val mime = when (ext) {
+            "webm" -> if (audioOnly) "audio/webm" else "video/webm"
+            "m4a" -> "audio/mp4"
+            else -> "video/mp4"
+        }
+        val base = FileNames.sanitize(title.ifBlank { FileNames.fromUrl(spec.manifest)?.substringBeforeLast('.') ?: "video" }).take(100)
+        val entity = DownloadEntity(
+            url = spec.manifest,
+            fileName = "$base.$ext",
+            nameFromUser = true,
+            mimeType = mime,
+            category = if (audioOnly) "Music" else "Video",
+            connections = settings.downloadConnections.coerceIn(1, 8),
+            referer = referer,
+            privateSession = private,
+            wifiOnly = settings.downloadWifiOnly,
+            kind = if (spec.type == "hls") KIND_HLS else KIND_DASH,
+            stream = spec.encode(),
+        )
+        val id = dao.insert(entity)
+        kick()
+        return entity.copy(id = id)
+    }
+
+    /** Saves a data: URL straight to Downloads. */
+    suspend fun saveData(url: String, title: String): DownloadEntity = withContext(Dispatchers.IO) {
+        val header = url.substringAfter("data:", "").substringBefore(',')
+        val payload = url.substringAfter(',', "")
+        val mime = header.substringBefore(';').ifBlank { "application/octet-stream" }
+        val bytes = if (header.endsWith(";base64")) {
+            android.util.Base64.decode(payload, android.util.Base64.DEFAULT)
+        } else {
+            java.net.URLDecoder.decode(payload, "UTF-8").toByteArray()
+        }
+        val name = FileNames.choose("https://x/" + FileNames.sanitize(title.ifBlank { "media" }).take(80), null, mime)
+        writeWhole(url.take(64) + "…", name, mime, null, "blob") { sink -> sink.write(0, bytes, bytes.size); bytes.size.toLong() }
+    }
+
+    /** Saves blob: media by reading it from the page (the page must stay open while it saves). */
+    suspend fun saveBlob(session: com.gr4nt.aurabrowser.engine.EngineSession, url: String, mime: String, title: String): DownloadEntity =
+        withContext(Dispatchers.IO) {
+            val type = mime.ifBlank { "video/mp4" }
+            val name = FileNames.choose("https://x/" + FileNames.sanitize(title.ifBlank { "media" }).take(80), null, type)
+            writeWhole(url, name, type, null, "blob") { sink ->
+                var pos = 0L
+                session.readBlob(url) { chunk ->
+                    sink.write(pos, chunk, chunk.size)
+                    pos += chunk.size
+                }
+                pos
+            }
+        }
+
+    /** Writes a file in one go (no resume), listing it in Downloads while it saves. */
+    private suspend fun writeWhole(
+        url: String,
+        name: String,
+        mime: String,
+        referer: String?,
+        kind: String,
+        fill: suspend (ChannelSink) -> Long,
+    ): DownloadEntity {
+        val category = FileNames.category(name, mime)
+        val target = storage.create(name, mime, category)
+        var e = DownloadEntity(
+            url = url, fileName = target.fileName, nameFromUser = true, mimeType = mime, category = category.name,
+            status = DownloadStatus.Running, contentUri = target.contentUri, filePath = target.filePath, referer = referer, kind = kind,
+        )
+        e = e.copy(id = dao.insert(e))
+        try {
+            val size = storage.open(e).use { sink -> fill(sink).also { sink.truncate(it); sink.flush() } }
+            storage.publish(e)
+            val done = e.copy(
+                status = DownloadStatus.Completed, totalBytes = size, downloadedBytes = size, completedAt = System.currentTimeMillis(),
+                sha256 = runCatching { storage.sha256(e) }.getOrNull(),
+            )
+            dao.update(done)
+            notifier.completed(done, storage.shareUri(done))
+            return done
+        } catch (t: Throwable) {
+            storage.delete(e)
+            dao.update(e.copy(status = DownloadStatus.Failed, error = t.message ?: "Couldn't save the file"))
+            throw t
+        }
+    }
+
     fun pause(id: Long) {
         scope.launch {
             val r = running[id]
@@ -183,6 +278,7 @@ class AuraDownloads @Inject constructor(
     fun retry(id: Long) {
         scope.launch {
             val e = dao.get(id) ?: return@launch
+            if (e.kind == KIND_BLOB) return@launch
             val fresh = e.error == CHECKSUM_MISMATCH || (e.segments.isNotBlank() && !storage.exists(e))
             if (fresh) {
                 storage.delete(e)
@@ -212,6 +308,7 @@ class AuraDownloads @Inject constructor(
             dropHandedOver(id)
             val e = dao.get(id) ?: return@launch
             if (!keepFile || e.status != DownloadStatus.Completed) storage.delete(e)
+            streamDir(id).deleteRecursively()
             dao.delete(id)
             notifier.cancel(id)
         }
@@ -351,6 +448,11 @@ class AuraDownloads @Inject constructor(
 
     private suspend fun execute(id: Long) {
         var e = dao.get(id) ?: return
+        if (e.kind == KIND_BLOB) {
+            dao.setStatus(id, DownloadStatus.Failed, "Open the page and save it again")
+            return
+        }
+        if (e.kind == KIND_HLS || e.kind == KIND_DASH) return executeStream(e)
         dao.setStatus(id, DownloadStatus.Running)
         val headers = buildMap {
             e.referer?.let { put("Referer", it) }
@@ -425,6 +527,145 @@ class AuraDownloads @Inject constructor(
         }
     }
 
+    private fun streamDir(id: Long): File =
+        File(context.getExternalFilesDir(null) ?: context.filesDir, "streams/$id")
+
+    /**
+     * HLS/DASH: fetch every segment (several at once, skipping ones already on disk from an earlier
+     * run), then remux them into one file. Encrypted or DRM streams are refused before any segment.
+     */
+    private suspend fun executeStream(start: DownloadEntity) {
+        val id = start.id
+        var e = start
+        dao.setStatus(id, DownloadStatus.Running)
+        val headers = buildMap { e.referer?.let { put("Referer", it) } }
+        val transport = engine.transport
+        val dir = streamDir(id).apply { mkdirs() }
+        val meter = SpeedMeter()
+        try {
+            val spec = StreamSpec.decode(e.stream ?: throw IOException("Missing stream details"))
+            val plan = StreamInspector(transport).plan(spec, headers, e.privateSession)
+            val all = plan.flatMap { t -> t.segments.mapIndexed { i, ref -> Triple(t.name, i, ref) } }
+            fun fileFor(track: String, index: Int) = File(dir, "%s_%06d.seg".format(track, index))
+            val doneBytes = java.util.concurrent.atomic.AtomicLong(all.sumOf { (t, i, _) -> fileFor(t, i).takeIf { it.exists() }?.length() ?: 0L })
+            val doneCount = java.util.concurrent.atomic.AtomicInteger(all.count { (t, i, _) -> fileFor(t, i).exists() })
+            val queue = java.util.concurrent.ConcurrentLinkedQueue(all.filter { (t, i, _) -> !fileFor(t, i).exists() })
+            fun report() {
+                val count = doneCount.get()
+                val bytes = doneBytes.get()
+                val estimate = if (count > 0) bytes / count * all.size else -1
+                val speed = meter.update(bytes)
+                val eta = SpeedMeter.eta(bytes, estimate, speed)
+                _live.update { it + (id to LiveProgress(bytes, estimate, speed, eta)) }
+                notifier.progress(e, bytes, estimate, speed, eta)
+            }
+            kotlinx.coroutines.coroutineScope {
+                val ticker = launch {
+                    while (true) {
+                        report()
+                        kotlinx.coroutines.delay(1_000)
+                    }
+                }
+                val workers = List(e.connections.coerceIn(1, 8)) {
+                    launch {
+                        while (true) {
+                            val (track, index, ref) = queue.poll() ?: break
+                            val bytes = fetchSegment(transport, ref, headers, e.privateSession, fileFor(track, index))
+                            doneBytes.addAndGet(bytes)
+                            doneCount.incrementAndGet()
+                        }
+                    }
+                }
+                workers.forEach { it.join() }
+                ticker.cancel()
+            }
+            report()
+
+            // Remux into the final file.
+            notifier.progress(e, doneBytes.get(), doneBytes.get(), 0.0, null)
+            if (e.contentUri == null && e.filePath == null) {
+                val target = storage.create(e.fileName, e.mimeType, com.gr4nt.aurabrowser.download.core.Category.valueOf(e.category))
+                e = e.copy(fileName = target.fileName, contentUri = target.contentUri, filePath = target.filePath)
+                dao.update(e.copy(status = DownloadStatus.Running))
+            }
+            val sources = plan.map { t -> SegmentFilesSource(t.segments.indices.map { fileFor(t.name, it) }) }
+            try {
+                val inputs = plan.mapIndexed { i, t ->
+                    val separateAudio = plan.size > 1
+                    Remuxer.Input(sources[i], takeVideo = t.name == "v", takeAudio = t.name == "a" || !separateAudio)
+                }
+                val out = storage.openForMuxer(e)
+                try {
+                    kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
+                        Remuxer.remux(inputs, out.fileDescriptor, spec.webm) { }
+                    }
+                } finally {
+                    out.close()
+                }
+            } finally {
+                sources.forEach { runCatching { it.close() } }
+            }
+            storage.publish(e)
+            val size = storage.size(e)
+            val finished = e.copy(
+                status = DownloadStatus.Completed, error = null, totalBytes = size, downloadedBytes = size,
+                completedAt = System.currentTimeMillis(), sha256 = runCatching { storage.sha256(e) }.getOrNull(),
+            )
+            dao.update(finished)
+            dir.deleteRecursively()
+            notifier.completed(finished, storage.shareUri(finished))
+        } catch (c: CancellationException) {
+            val stopAs = running[id]?.stopAs ?: DownloadStatus.Paused
+            withContext(NonCancellable) {
+                dao.setStatus(id, stopAs)
+                dao.get(id)?.let { if (stopAs == DownloadStatus.Paused) notifier.paused(it) else notifier.waiting(it, "Waiting to continue") }
+            }
+            throw c
+        } catch (t: Exception) {
+            val message = if (t is ProtectedStreamException) com.gr4nt.aurabrowser.media.MediaPolicy.PROTECTED_MESSAGE else t.message?.takeIf { it.isNotBlank() } ?: "Couldn't save the video"
+            if (t is ProtectedStreamException) dir.deleteRecursively()
+            dao.setStatus(id, DownloadStatus.Failed, message)
+            dao.get(id)?.let { notifier.failed(it) }
+        }
+    }
+
+    /** Downloads one segment to [file] (via a .part file, so a half-written segment never counts). */
+    private suspend fun fetchSegment(transport: com.gr4nt.aurabrowser.download.core.HttpTransport, ref: com.gr4nt.aurabrowser.media.SegmentRef, headers: Map<String, String>, private: Boolean, file: File): Long {
+        var attempt = 0
+        while (true) {
+            try {
+                val h = if (ref.range != null) headers + ("Range" to "bytes=${ref.range.first}-${ref.range.last}") else headers
+                val r = transport.open(HttpRequest(ref.url, h, private))
+                r.use {
+                    if (r.code !in 200..299) throw com.gr4nt.aurabrowser.download.core.HttpStatusException(r.code)
+                    if (ref.range != null && r.code == 200) throw IOException("The server doesn't support byte ranges for this stream")
+                    val part = File(file.path + ".part")
+                    var total = 0L
+                    part.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                            val n = r.body.read(buf)
+                            if (n < 0) break
+                            limiter.acquire(n)
+                            out.write(buf, 0, n)
+                            total += n
+                        }
+                    }
+                    if (!part.renameTo(file)) throw IOException("Couldn't save a part of the video")
+                    return total
+                }
+            } catch (c: CancellationException) {
+                throw c
+            } catch (e: IOException) {
+                val code = (e as? com.gr4nt.aurabrowser.download.core.HttpStatusException)?.code
+                if (code != null && code in 400..499 && code != 408 && code != 429) throw e
+                if (++attempt > 5) throw e
+                kotlinx.coroutines.delay(1_000L * attempt)
+            }
+        }
+    }
+
     private fun checkpoint(e: DownloadEntity, snap: DownloadState, meter: SpeedMeter) {
         val speed = meter.update(snap.downloadedBytes)
         val eta = SpeedMeter.eta(snap.downloadedBytes, snap.totalBytes, speed)
@@ -446,5 +687,8 @@ class AuraDownloads @Inject constructor(
 
     companion object {
         const val CHECKSUM_MISMATCH = "The file's SHA-256 doesn't match"
+        const val KIND_HLS = "hls"
+        const val KIND_DASH = "dash"
+        const val KIND_BLOB = "blob"
     }
 }

@@ -114,7 +114,29 @@ interface EngineSession {
     fun setActive(active: Boolean)
     fun exitFullscreen()
     fun close()
+
+    /**
+     * Reads a blob: URL the page created, in chunks passed to [write]. Returns its MIME type.
+     * Throws IOException when no frame on the page has it (for example a streaming MediaSource).
+     */
+    suspend fun readBlob(url: String, write: suspend (ByteArray) -> Unit): String
 }
+
+enum class MediaKind { Video, Audio, Hls, Dash, Blob, Data;
+    companion object {
+        fun from(text: String): MediaKind = when (text.lowercase()) {
+            "audio" -> Audio
+            "hls" -> Hls
+            "dash" -> Dash
+            "blob" -> Blob
+            "data" -> Data
+            else -> Video
+        }
+    }
+}
+
+/** A video, audio file or stream found on a page. [size] is -1 when unknown. */
+data class MediaCandidate(val url: String, val mime: String, val kind: MediaKind, val size: Long, val title: String)
 
 /** Things a page asks of the browser. The UI collects these and answers them. */
 sealed interface EngineEvent {
@@ -139,6 +161,11 @@ sealed interface EngineEvent {
     data class ExternalApp(val uri: String) : EngineEvent
     data class Prompt(val request: PromptRequest) : EngineEvent
     data class PageLoaded(val url: String, val title: String) : EngineEvent
+    /** A new page started loading in this tab. */
+    data class PageStarted(val url: String) : EngineEvent
+    data class MediaFound(val media: MediaCandidate) : EngineEvent
+    /** The page uses encrypted media (EME/DRM); nothing from it is offered for download. */
+    data object MediaProtected : EngineEvent
     data object Crashed : EngineEvent
     /** A tracker or ad request was stopped on this page. */
     data object Blocked : EngineEvent

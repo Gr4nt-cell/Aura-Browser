@@ -20,6 +20,11 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
@@ -52,6 +57,8 @@ import com.gr4nt.aurabrowser.ui.phone.PhoneBrowser
 import com.gr4nt.aurabrowser.ui.prompts.PromptHost
 import com.gr4nt.aurabrowser.ui.settings.SettingsScreen
 import com.gr4nt.aurabrowser.ui.shields.PopupPill
+import com.gr4nt.aurabrowser.ui.media.MediaButton
+import com.gr4nt.aurabrowser.ui.media.MediaSheet
 import com.gr4nt.aurabrowser.ui.shields.ShieldPanelSheet
 import com.gr4nt.aurabrowser.ui.tabs.TabOverview
 import com.gr4nt.aurabrowser.ui.theme.AuraTheme
@@ -161,6 +168,16 @@ fun BrowserRoot(vm: BrowserViewModel, windowSize: WindowSizeClass) {
 
                 PopupPill(vm, Modifier.align(Alignment.TopCenter))
 
+                if (!editing && !overview && !vm.toolbarHidden) {
+                    MediaButton(
+                        vm,
+                        Modifier
+                            .align(Alignment.BottomEnd)
+                            .windowInsetsPadding(WindowInsets.navigationBars)
+                            .padding(end = 16.dp, bottom = if (settings.tabBarLayout == TabBarLayout.Top) 24.dp else 96.dp),
+                    )
+                }
+
                 if (vm.findOpen) FindBar(vm, Modifier.align(Alignment.BottomCenter))
 
                 AnimatedVisibility(editing, enter = fadeIn(Springs.smooth()), exit = fadeOut(Springs.smooth())) {
@@ -188,11 +205,13 @@ fun BrowserRoot(vm: BrowserViewModel, windowSize: WindowSizeClass) {
                     openSettings = { settingsOpen = true },
                     openShield = { vm.openShieldPanel() },
                     openDownloads = { vm.downloadsOpen = true },
+                    openMedia = { vm.mediaSheetOpen = true },
                     comingSoon = { what -> vm.toast("$what arrives in a later update") },
                 )
                 LibrarySheet(vm, library, onDismiss = { library = false })
                 ContextMenuSheet(vm)
                 ShieldPanelSheet(vm)
+                MediaSheet(vm)
 
                 AnimatedVisibility(
                     settingsOpen,

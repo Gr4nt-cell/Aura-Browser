@@ -90,6 +90,26 @@ class DownloadStorage(private val context: Context) {
         return ChannelSink(raf.channel, raf)
     }
 
+    /** A writable descriptor for MediaMuxer (it needs a fresh, empty file). */
+    fun openForMuxer(e: DownloadEntity): android.os.ParcelFileDescriptor {
+        e.contentUri?.let { u ->
+            return context.contentResolver.openFileDescriptor(Uri.parse(u), "rwt") ?: throw IOException("The file is gone")
+        }
+        val path = e.filePath ?: throw IOException("No file for this download")
+        return android.os.ParcelFileDescriptor.open(
+            File(path),
+            android.os.ParcelFileDescriptor.MODE_READ_WRITE or android.os.ParcelFileDescriptor.MODE_CREATE or android.os.ParcelFileDescriptor.MODE_TRUNCATE,
+        )
+    }
+
+    fun size(e: DownloadEntity): Long = runCatching {
+        when {
+            e.contentUri != null -> context.contentResolver.openFileDescriptor(Uri.parse(e.contentUri), "r")?.use { it.statSize } ?: -1L
+            e.filePath != null -> File(e.filePath).length()
+            else -> -1L
+        }
+    }.getOrDefault(-1L)
+
     /** Makes a finished download visible to other apps. */
     fun publish(e: DownloadEntity) {
         if (e.contentUri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

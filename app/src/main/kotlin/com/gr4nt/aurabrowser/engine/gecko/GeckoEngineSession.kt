@@ -1,12 +1,22 @@
 package com.gr4nt.aurabrowser.engine.gecko
 
 import android.net.Uri
+import android.util.Base64
 import com.gr4nt.aurabrowser.engine.EngineEvent
 import com.gr4nt.aurabrowser.engine.EngineSession
 import com.gr4nt.aurabrowser.engine.FindResult
+import com.gr4nt.aurabrowser.engine.MediaCandidate
+import com.gr4nt.aurabrowser.engine.MediaKind
 import com.gr4nt.aurabrowser.engine.PageState
 import com.gr4nt.aurabrowser.engine.PromptRequest
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -73,6 +83,72 @@ class GeckoEngineSession(
         }
     }
 
+    // ---- Media detector (assets/extensions/media) ----------------------------------------------
+
+    private val mediaPorts = ArrayList<WebExtension.Port>()
+    private val blobRequests = ConcurrentHashMap<String, Channel<Pair<JSONObject, WebExtension.Port>>>()
+
+    internal val mediaDelegate = object : WebExtension.MessageDelegate {
+        override fun onConnect(port: WebExtension.Port) {
+            mediaPorts += port
+            port.setDelegate(object : WebExtension.PortDelegate {
+                override fun onPortMessage(message: Any, port: WebExtension.Port) {
+                    (message as? JSONObject)?.let { onMediaMessage(it, port) }
+                }
+
+                override fun onDisconnect(port: WebExtension.Port) {
+                    mediaPorts -= port
+                }
+            })
+        }
+    }
+
+    private fun onMediaMessage(m: JSONObject, port: WebExtension.Port) {
+        when (m.optString("type")) {
+            "media" -> {
+                val url = m.optString("url")
+                if (url.isBlank()) return
+                emit(
+                    EngineEvent.MediaFound(
+                        MediaCandidate(url, m.optString("mime"), MediaKind.from(m.optString("kind")), m.optLong("size", -1), m.optString("title")),
+                    ),
+                )
+            }
+            "drm" -> emit(EngineEvent.MediaProtected)
+            "chunk" -> blobRequests[m.optString("req")]?.trySend(m to port)
+        }
+    }
+
+    override suspend fun readBlob(url: String, write: suspend (ByteArray) -> Unit): String {
+        val req = UUID.randomUUID().toString()
+        val channel = Channel<Pair<JSONObject, WebExtension.Port>>(Channel.UNLIMITED)
+        blobRequests[req] = channel
+        try {
+            val asked = withContext(Dispatchers.Main) {
+                val ports = mediaPorts.toList()
+                ports.forEach { it.postMessage(JSONObject().put("type", "grab").put("url", url).put("req", req)) }
+                ports.size
+            }
+            if (asked == 0) throw IOException("The page isn't ready yet. Try again in a moment.")
+            var notFound = 0
+            var mime = ""
+            while (true) {
+                val (m, port) = withTimeout(30_000) { channel.receive() }
+                if (m.has("error")) {
+                    if (++notFound >= asked) throw IOException("This video streams in pieces and can't be saved from here")
+                    continue
+                }
+                m.optString("mime").takeIf { it.isNotBlank() }?.let { mime = it }
+                if (m.optBoolean("done")) return mime
+                write(Base64.decode(m.optString("data"), Base64.DEFAULT))
+                withContext(Dispatchers.Main) { port.postMessage(JSONObject().put("type", "ack").put("req", req)) }
+            }
+        } finally {
+            blobRequests.remove(req)
+            channel.close()
+        }
+    }
+
     private fun parseBadge(text: String): Int {
         val t = text.trim().lowercase()
         if (t.isEmpty()) return 0
@@ -86,6 +162,7 @@ class GeckoEngineSession(
         gecko.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
                 lastBadge = 0
+                emit(EngineEvent.PageStarted(url))
                 _state.update { it.copy(loading = true, progress = 5, url = url) }
             }
 

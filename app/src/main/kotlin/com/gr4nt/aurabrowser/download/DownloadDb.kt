@@ -9,6 +9,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.RoomDatabase
 import androidx.room.Update
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 enum class DownloadStatus {
@@ -56,6 +58,10 @@ data class DownloadEntity(
     val completedAt: Long? = null,
     val sha256: String? = null,
     val expectedSha256: String? = null,
+    /** null for a plain file; "hls", "dash" or "blob" for saved media. */
+    val kind: String? = null,
+    /** For streams: the encoded [StreamSpec]. */
+    val stream: String? = null,
 ) {
     val active: Boolean get() = status == DownloadStatus.Queued || status == DownloadStatus.Waiting || status == DownloadStatus.Running
 }
@@ -96,7 +102,17 @@ interface DownloadDao {
     suspend fun clearFinished()
 }
 
-@Database(entities = [DownloadEntity::class], version = 1, exportSchema = true)
+@Database(entities = [DownloadEntity::class], version = 2, exportSchema = true)
 abstract class DownloadDatabase : RoomDatabase() {
     abstract fun downloads(): DownloadDao
+
+    companion object {
+        /** 3.0 phase 3 -> 4: saved streams. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE downloads ADD COLUMN kind TEXT")
+                db.execSQL("ALTER TABLE downloads ADD COLUMN stream TEXT")
+            }
+        }
+    }
 }

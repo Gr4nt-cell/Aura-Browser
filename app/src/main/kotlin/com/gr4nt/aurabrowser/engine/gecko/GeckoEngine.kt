@@ -42,6 +42,7 @@ class GeckoEngine(context: Context) : Engine {
     private var currentView: WeakReference<GeckoView>? = null
 
     private val geckoBlocker = GeckoBlocker(this)
+    private val media = GeckoMedia(this)
     override val blocker: ContentBlocker get() = geckoBlocker
     override var popupGate: PopupGate = PopupGate.AllowAll
 
@@ -72,6 +73,7 @@ class GeckoEngine(context: Context) : Engine {
             runtimeStarted = true
             runtime
             geckoBlocker.start()
+            media.start()
         }
         return runtime
     }
@@ -83,7 +85,10 @@ class GeckoEngine(context: Context) : Engine {
     internal fun createPanelSession(): GeckoEngineSession =
         GeckoEngineSession(::runtimeNow, false, false, this, openNow = false, isPanel = true)
 
-    internal fun attachBlocker(session: GeckoEngineSession) = geckoBlocker.attach(session)
+    internal fun attachBlocker(session: GeckoEngineSession) {
+        geckoBlocker.attach(session)
+        media.attach(session)
+    }
 
     internal fun setTabActive(gecko: GeckoSession, active: Boolean) {
         if (!runtimeStarted || !active) return

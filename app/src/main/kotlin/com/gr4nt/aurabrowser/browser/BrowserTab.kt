@@ -1,10 +1,12 @@
 package com.gr4nt.aurabrowser.browser
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import com.gr4nt.aurabrowser.engine.EngineSession
+import com.gr4nt.aurabrowser.engine.MediaCandidate
 import kotlinx.coroutines.Job
 
 class BrowserTab(
@@ -25,6 +27,12 @@ class BrowserTab(
     var blockedCount by mutableStateOf(0)
     val restoredTitle: String = restoredTitle
     internal var eventsJob: Job? = null
+
+    /** Media found on the current page, for the floating save button. */
+    val media = mutableStateListOf<MediaCandidate>()
+    /** The current page plays DRM-protected media, so nothing is offered for download. */
+    var mediaProtected by mutableStateOf(false)
+    internal var mediaPage: String = ""
 
     fun url(): String = session.state.value.url.ifBlank { pendingUrl.orEmpty() }
     fun title(): String = session.state.value.title.ifBlank { restoredTitle }
