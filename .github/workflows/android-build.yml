@@ -1,4 +1,4 @@
-name: Build signed Aura Browser APK and AAB
+name: Build signed Aura Browser APKs and AAB
 
 on:
   workflow_dispatch:
@@ -54,7 +54,7 @@ jobs:
           print('Signing key verified: same certificate as earlier Aura Browser builds')
           PYCODE
 
-      - name: Unit tests (downloader against a local range server)
+      - name: Unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
 
       - name: Build signed APK and AAB
@@ -65,26 +65,39 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: gradle --no-daemon :app:assembleRelease :app:bundleRelease
 
-      - name: Verify APK signature and metadata
+      - name: Verify APK signatures and collect outputs
         run: |
           BT="$ANDROID_HOME/build-tools/36.0.0"
-          APK=app/build/outputs/apk/release/app-release.apk
-          "$BT/apksigner" verify --print-certs "$APK" | head -5
-          "$BT/aapt2" dump badging "$APK" | grep -E "^package:|sdkVersion|targetSdkVersion|application-label:"
-          ls -l "$APK"
-          cp "$APK" AuraBrowser-2.8.apk
-          cp app/build/outputs/bundle/release/app-release.aab AuraBrowser-2.8.aab
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          mkdir -p out
+          for APK in app/build/outputs/apk/release/*.apk; do
+            ABI=$(basename "$APK" | sed -E 's/app-(.*)-release.apk/\1/')
+            "$BT/apksigner" verify --print-certs "$APK" | head -3
+            "$BT/aapt2" dump badging "$APK" | grep -E "^package:|sdkVersion|targetSdkVersion|native-code" || true
+            ls -l "$APK"
+            cp "$APK" "out/AuraBrowser-$VERSION-$ABI.apk"
+          done
+          cp app/build/outputs/bundle/release/app-release.aab "out/AuraBrowser-$VERSION.aab"
+          ls -l out
 
       - uses: actions/upload-artifact@v4
         with:
-          name: AuraBrowser-2.8-apk
-          path: AuraBrowser-2.8.apk
+          name: AuraBrowser-apk-arm64-v8a
+          path: out/*-arm64-v8a.apk
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         with:
-          name: AuraBrowser-2.8-aab
-          path: AuraBrowser-2.8.aab
+          name: AuraBrowser-apk-other-abis
+          path: |
+            out/*-armeabi-v7a.apk
+            out/*-x86_64.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AuraBrowser-aab
+          path: out/*.aab
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4

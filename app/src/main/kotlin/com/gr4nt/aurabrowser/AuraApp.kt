@@ -1,13 +1,11 @@
 package com.gr4nt.aurabrowser
 
 import android.app.Application
-import com.gr4nt.aurabrowser.dl.Downloads
+import dagger.hilt.android.HiltAndroidApp
 
-class AuraApp : Application() {
-    override fun onCreate() {
-        super.onCreate()
-        Prefs.init(this)
-        Blocker.init(this)
-        Downloads.init(this)
-    }
-}
+/**
+ * Kept deliberately empty: GeckoView's content processes also create this class, and anything
+ * started here would slow every one of them. The engine starts lazily on the first page load.
+ */
+@HiltAndroidApp
+class AuraApp : Application()

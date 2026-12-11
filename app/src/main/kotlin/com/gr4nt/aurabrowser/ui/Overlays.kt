@@ -3,183 +3,130 @@ package com.gr4nt.aurabrowser.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.gr4nt.aurabrowser.Blocker
-import com.gr4nt.aurabrowser.Browser
-import com.gr4nt.aurabrowser.Prompt
-import com.gr4nt.aurabrowser.Web
-import com.gr4nt.aurabrowser.dl.Downloads
+import com.gr4nt.aurabrowser.browser.BrowserViewModel
+import com.gr4nt.aurabrowser.ui.components.ChromeButton
+import com.gr4nt.aurabrowser.ui.components.GlassSheet
+import com.gr4nt.aurabrowser.ui.glass.glass
+import com.gr4nt.aurabrowser.ui.icons.AuraIcons
+import com.gr4nt.aurabrowser.ui.theme.Aura
+import kotlinx.coroutines.delay
 
-/** Everything that floats above the page: switcher, address entry, sheets and page prompts. */
+/** Long-press on a link or image. */
 @Composable
-fun Overlays(ui: UiState, form: Form) {
-    AnimatedVisibility(
-        visible = ui.switcher,
-        enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.94f, animationSpec = tween(260)),
-        exit = fadeOut(tween(170)) + scaleOut(targetScale = 0.94f, animationSpec = tween(200)),
-    ) { TabSwitcher(ui, form) }
-
-    if (form == Form.Phone && ui.editing && !ui.switcher) AddressOverlay(ui)
-    if (ui.more) MoreSheet(ui, form)
-    if (ui.settings) SettingsSheet(ui, form)
-    if (ui.downloads) DownloadsSheet(ui, form)
-    if (ui.library) LibrarySheet(ui, form)
-    if (ui.privacy) PrivacySheet(ui, form)
-    if (ui.media) MediaSheet(ui, form)
-    PromptHost(form)
-}
-
-private fun originLabel(o: String): String = Blocker.hostOf(o)?.removePrefix("www.") ?: o.removePrefix("https://").removePrefix("http://").trimEnd('/')
-
-@Composable
-private fun PromptHost(form: Form) {
-    val p = Browser.prompts.firstOrNull() ?: return
-    val done = { Browser.prompts.remove(p); Unit }
-    when (p) {
-        is Prompt.Permission -> {
-            val what = when {
-                p.wantsCamera && p.wantsMic -> "camera and microphone"
-                p.wantsCamera -> "camera"
-                else -> "microphone"
+fun ContextMenuSheet(vm: BrowserViewModel) {
+    val menu = vm.contextMenu
+    val context = LocalContext.current
+    val c = Aura.colors
+    GlassSheet(visible = menu != null, onDismiss = { vm.contextMenu = null }) {
+        menu ?: return@GlassSheet
+        val target = menu.linkUrl ?: menu.mediaUrl ?: return@GlassSheet
+        fun act(block: () -> Unit) { block(); vm.contextMenu = null }
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+            Text(menu.title?.takeIf { it.isNotBlank() } ?: target, style = MaterialTheme.typography.bodySmall, color = c.secondaryText, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(8.dp))
+            menu.linkUrl?.let { link ->
+                Row1("Open in New Tab") { act { vm.openInNewTab(link, background = false) } }
+                Row1("Open in Background") { act { vm.openInNewTab(link, background = true) } }
+                Row1("Open in Private Tab") { act { vm.newTab(private = true, url = null).session.load(link) } }
+                Row1("Copy Link") { act { copy(context, link) } }
+                Row1("Share Link") { act { vm.shareText(link) } }
             }
-            GlassAlert(
-                title = "“${originLabel(p.origin)}” would like to use your $what",
-                confirm = "Allow", onConfirm = { Web.grantMedia(p.request, p.wantsCamera, p.wantsMic); done() },
-                dismiss = "Don’t Allow", onDismiss = { p.request.deny(); done() },
-            )
+            menu.mediaUrl?.let { media ->
+                Row1(if (menu.isImage) "Open Image in New Tab" else "Open Media in New Tab") { act { vm.openInNewTab(media, background = false) } }
+                Row1(if (menu.isImage) "Save Image" else "Save Media") { act { vm.downloadUrl(media) } }
+                Row1("Copy Address") { act { copy(context, media) } }
+            }
+            Spacer(Modifier.height(10.dp))
         }
-        is Prompt.Geo -> GlassAlert(
-            title = "“${originLabel(p.origin)}” would like to use your location",
-            confirm = "Allow", onConfirm = { Web.grantGeo(p.origin, p.callback, true); done() },
-            dismiss = "Don’t Allow", onDismiss = { Web.grantGeo(p.origin, p.callback, false); done() },
-        )
-        is Prompt.JsAlert -> GlassAlert(
-            title = originLabel(p.origin), message = p.message,
-            confirm = "OK", onConfirm = { p.result.confirm(); done() }, onDismiss = { p.result.confirm(); done() },
-        )
-        is Prompt.JsConfirm -> GlassAlert(
-            title = originLabel(p.origin), message = p.message,
-            confirm = "OK", onConfirm = { p.result.confirm(); done() },
-            dismiss = "Cancel", onDismiss = { p.result.cancel(); done() },
-        )
-        is Prompt.JsPrompt -> {
-            var text by remember(p) { mutableStateOf(p.default) }
-            GlassAlert(
-                title = originLabel(p.origin), message = p.message,
-                confirm = "OK", onConfirm = { p.result.confirm(text); done() },
-                dismiss = "Cancel", onDismiss = { p.result.cancel(); done() },
-                extra = { PromptField(text, { text = it }, "") },
-            )
-        }
-        is Prompt.HttpAuth -> {
-            var user by remember(p) { mutableStateOf("") }
-            var pass by remember(p) { mutableStateOf("") }
-            GlassAlert(
-                title = "Sign in to ${p.host}", message = p.realm.ifEmpty { null },
-                confirm = "Sign In", onConfirm = { p.onOk(user, pass); done() },
-                dismiss = "Cancel", onDismiss = { p.onCancel(); done() },
-                extra = {
-                    Column {
-                        PromptField(user, { user = it }, "User name")
-                        PromptField(pass, { pass = it }, "Password", secret = true)
-                    }
-                },
-            )
-        }
-        is Prompt.External -> GlassAlert(
-            title = p.label, message = "This link will open in another app.",
-            confirm = "Open", onConfirm = { p.action(); done() },
-            dismiss = "Cancel", onDismiss = { done() },
-        )
-        is Prompt.PopupBlocked -> GlassAlert(
-            title = "Pop-up blocked", message = p.url.take(120),
-            confirm = "Allow Once", onConfirm = { p.onAllow(); done() },
-            dismiss = "Keep Blocked", onDismiss = { done() },
-        )
-        is Prompt.LinkMenu -> LinkMenu(p, form, done)
     }
 }
 
 @Composable
-private fun PromptField(value: String, onChange: (String) -> Unit, hint: String, secret: Boolean = false) {
-    Box(
-        Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(12.dp))
-            .background(if (LocalDark.current) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.07f))
-            .padding(horizontal = 14.dp, vertical = 11.dp),
+private fun Row1(label: String, onClick: () -> Unit) {
+    Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 12.dp))
+}
+
+private fun copy(context: Context, text: String) {
+    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("link", text))
+}
+
+/** Find on page: a glass bar above the keyboard with match count and next/previous. */
+@Composable
+fun FindBar(vm: BrowserViewModel, modifier: Modifier = Modifier) {
+    val tab = vm.selected ?: return
+    val state by tab.session.state.collectAsState()
+    val c = Aura.colors
+    var query by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(query) {
+        delay(150)
+        if (query.isNotBlank()) tab.session.find(query) else tab.session.clearFind()
+    }
+    Row(
+        modifier
+            .fillMaxWidth()
+            .glass(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp), elevation = 12.dp)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .imePadding()
+            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .testTag("find_bar"),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (value.isEmpty() && hint.isNotEmpty()) Text(hint, color = Ink.tertiary(), fontSize = 15.sp)
-        BasicTextField(
-            value = value, onValueChange = onChange, singleLine = true,
-            textStyle = TextStyle(color = Ink.primary(), fontSize = 15.sp),
-            cursorBrush = SolidColor(Ink.accent),
-            visualTransformation = if (secret) PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-            keyboardOptions = KeyboardOptions(keyboardType = if (secret) KeyboardType.Password else KeyboardType.Text),
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-@Composable
-private fun LinkMenu(p: Prompt.LinkMenu, form: Form, done: () -> Unit) {
-    val ctx = LocalContext.current
-    val link = p.url
-    val img = p.imageUrl
-    val title = (link ?: img ?: "").let { if (it.length > 70) it.take(67) + "…" else it }
-    val tab = Browser.tabs.firstOrNull { it.id == p.fromTab }
-    GlassSheet(onDismiss = done, wide = form != Form.Phone, title = title) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (link != null) {
-                SheetRow("Open in New Tab", Ic.Plus, { done(); Browser.newTab(link, true, p.fromTab) })
-                SheetRow("Open in Background", Ic.Tabs, { done(); Browser.newTab(link, false, p.fromTab); Browser.showToast("Opened in background") })
-                SheetRow("Open in Another App", Ic.External, { done(); Web.Externals.chooser(ctx, link) })
-                SheetRow("Share", Ic.Share, { done(); Web.Externals.share(ctx, link) })
-                SheetRow("Copy Link", Ic.Copy, { done(); clip(ctx, link) })
-                if (tab != null) SheetRow("Download Linked File", Ic.Download, { done(); Downloads.enqueue(link, tab.currentUA, null, null, tab.url) })
+        Row(Modifier.weight(1f).height(40.dp).background(c.fill, RoundedCornerShape(12.dp)).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            BasicTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = c.text),
+                cursorBrush = SolidColor(c.accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { tab.session.find(null) }),
+                modifier = Modifier.weight(1f).focusRequester(focus),
+            )
+            state.findResult?.let { r ->
+                Text(if (r.total == 0) "No matches" else "${r.current} of ${r.total}", style = MaterialTheme.typography.labelMedium, color = c.secondaryText)
             }
-            if (img != null) {
-                if (tab != null) SheetRow("Save Image", Ic.Download, { done(); Downloads.enqueue(img, tab.currentUA, null, null, tab.url) })
-                SheetRow("Open Image in New Tab", Ic.Globe, { done(); Browser.newTab(img, true, p.fromTab) })
-                SheetRow("Copy Image Address", Ic.Copy, { done(); clip(ctx, img) })
-            }
-            Box(Modifier.height(6.dp))
         }
+        Spacer(Modifier.width(4.dp))
+        ChromeButton(AuraIcons.ChevronUp, "Previous match", size = 40.dp) { tab.session.find(null, backwards = true) }
+        ChromeButton(AuraIcons.ChevronDown, "Next match", size = 40.dp) { tab.session.find(null) }
+        Text("Done", color = c.accent, style = MaterialTheme.typography.titleSmall, modifier = Modifier.clickable { vm.closeFind() }.padding(8.dp))
     }
-}
-
-private fun clip(ctx: Context, text: String) {
-    (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("link", text))
-    Browser.showToast("Copied")
 }

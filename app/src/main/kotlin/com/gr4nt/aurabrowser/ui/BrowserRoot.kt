@@ -1,0 +1,207 @@
+package com.gr4nt.aurabrowser.ui
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.windowsizeclass.WindowSizeClass
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.gr4nt.aurabrowser.browser.BrowserViewModel
+import com.gr4nt.aurabrowser.browser.UiEvent
+import com.gr4nt.aurabrowser.data.settings.TabBarLayout
+import com.gr4nt.aurabrowser.ui.components.LocalHaptics
+import com.gr4nt.aurabrowser.ui.components.rememberHaptics
+import com.gr4nt.aurabrowser.ui.menu.LibrarySheet
+import com.gr4nt.aurabrowser.ui.menu.PageMenu
+import com.gr4nt.aurabrowser.ui.phone.AddressEditor
+import com.gr4nt.aurabrowser.ui.phone.PhoneActions
+import com.gr4nt.aurabrowser.ui.phone.PhoneBrowser
+import com.gr4nt.aurabrowser.ui.prompts.PromptHost
+import com.gr4nt.aurabrowser.ui.settings.SettingsScreen
+import com.gr4nt.aurabrowser.ui.tabs.TabOverview
+import com.gr4nt.aurabrowser.ui.theme.AuraTheme
+import com.gr4nt.aurabrowser.ui.theme.Springs
+import kotlinx.coroutines.launch
+
+/**
+ * Top of the UI. Phase 1 uses the phone layout at every size; Phase 5 adds the macOS-style layout
+ * for medium and expanded widths (chosen by WindowSizeClass, not device type).
+ */
+@Composable
+fun BrowserRoot(vm: BrowserViewModel, windowSize: WindowSizeClass) {
+    val settings by vm.settings.collectAsState()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val tab = vm.selected
+
+    LaunchedEffect(windowSize.widthSizeClass) {
+        vm.largeScreen = windowSize.widthSizeClass == WindowWidthSizeClass.Expanded
+    }
+
+    var overview by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    var library by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
+    var editing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        vm.events.collect { e ->
+            when (e) {
+                is UiEvent.OpenExternal -> openExternal(context, e.uri, vm)
+                is UiEvent.Share -> {
+                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, e.text)
+                    e.title?.let { send.putExtra(Intent.EXTRA_SUBJECT, it) }
+                    context.startActivity(Intent.createChooser(send, null))
+                }
+                is UiEvent.Toast -> Toast.makeText(context, e.message, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    val fullscreen = tab?.session?.state?.collectAsState()?.value?.fullscreen == true
+    LaunchedEffect(fullscreen) {
+        val window = (context as? Activity)?.window ?: return@LaunchedEffect
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        if (fullscreen) {
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            controller.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
+    val privateChrome = tab?.isPrivate == true
+    AuraTheme(settings.theme, settings.accentArgb, forceDark = privateChrome || overview && tab?.isPrivate == true) {
+        val haptics = rememberHaptics(settings.haptics)
+        CompositionLocalProvider(LocalHaptics provides haptics) {
+            val activity = context as? Activity
+            BackHandler(enabled = !overview && !menu && !library && !settingsOpen && !editing) {
+                if (!vm.back()) activity?.moveTaskToBack(true)
+            }
+            // Light/dark status bar icons follow the chrome.
+            val dark = com.gr4nt.aurabrowser.ui.theme.Aura.colors.dark
+            LaunchedEffect(dark) {
+                val window = activity?.window ?: return@LaunchedEffect
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+
+            Box(Modifier.fillMaxSize()) {
+                if (tab != null) {
+                    val actions = remember(vm) {
+                        PhoneActions(
+                            openTabs = {
+                                scope.launch { vm.captureThumbnail() }
+                                overview = true
+                            },
+                            openMenu = { menu = true },
+                            openLibrary = { library = true },
+                            editAddress = { editing = true },
+                        )
+                    }
+                    PhoneBrowser(
+                        vm = vm,
+                        tab = tab,
+                        layout = settings.tabBarLayout,
+                        blur = settings.glassBlurOverPages && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
+                        actions = actions,
+                    )
+                }
+
+                if (vm.findOpen) FindBar(vm, Modifier.align(Alignment.BottomCenter))
+
+                AnimatedVisibility(editing, enter = fadeIn(Springs.smooth()), exit = fadeOut(Springs.smooth())) {
+                    val current = vm.selected
+                    AddressEditor(
+                        vm = vm,
+                        initial = current?.url().orEmpty(),
+                        atTop = settings.tabBarLayout == TabBarLayout.Top,
+                        onClose = { editing = false },
+                    )
+                }
+
+                AnimatedVisibility(
+                    overview,
+                    enter = fadeIn(Springs.smooth()) + scaleIn(Springs.smooth(), initialScale = 1.08f),
+                    exit = fadeOut(Springs.smooth()) + scaleOut(Springs.smooth(), targetScale = 1.08f),
+                ) {
+                    TabOverview(vm, onClose = { overview = false })
+                }
+
+                PageMenu(
+                    vm = vm,
+                    visible = menu,
+                    onDismiss = { menu = false },
+                    openSettings = { settingsOpen = true },
+                    comingSoon = { what -> vm.toast("$what arrives in a later update") },
+                )
+                LibrarySheet(vm, library, onDismiss = { library = false })
+                ContextMenuSheet(vm)
+
+                AnimatedVisibility(
+                    settingsOpen,
+                    enter = slideInHorizontally(Springs.offset) { it },
+                    exit = slideOutHorizontally(Springs.offset) { it },
+                ) {
+                    SettingsScreen(vm, onClose = { settingsOpen = false })
+                }
+
+                PromptHost(vm)
+            }
+        }
+    }
+}
+
+private fun openExternal(context: android.content.Context, uri: String, vm: BrowserViewModel) {
+    val intent = if (uri.startsWith("intent:")) {
+        runCatching { Intent.parseUri(uri, Intent.URI_INTENT_SCHEME) }.getOrNull()?.apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            component = null
+            selector = null
+        }
+    } else {
+        Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addCategory(Intent.CATEGORY_BROWSABLE)
+    } ?: return
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        // intent:// links can carry a web fallback.
+        val fallback = intent.getStringExtra("browser_fallback_url")
+        if (fallback != null && (fallback.startsWith("https://") || fallback.startsWith("http://"))) {
+            vm.selected?.session?.load(fallback)
+        } else {
+            Toast.makeText(context, "No app can open this link", Toast.LENGTH_SHORT).show()
+        }
+    } catch (_: SecurityException) {
+        Toast.makeText(context, "No app can open this link", Toast.LENGTH_SHORT).show()
+    }
+}
