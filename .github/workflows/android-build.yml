@@ -71,7 +71,10 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        run: gradle --no-daemon :app:assembleRelease :app:bundleRelease
+        # Separate runs: with ABI splits and resource shrinking, AGP 9 fails when both run together.
+        run: |
+          gradle --no-daemon :app:bundleRelease
+          gradle --no-daemon :app:assembleRelease
 
       - name: Verify APK signatures and collect outputs
         run: |
