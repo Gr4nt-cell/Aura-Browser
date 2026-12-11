@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Keep the orbital mark inside Android's 66dp adaptive-icon safe circle. -->
-<inset xmlns:android="http://schemas.android.com/apk/res/android"
-    android:inset="14dp">
-    <bitmap android:src="@drawable/aura_browser_icon" android:gravity="fill" android:filter="true" />
-</inset>
+<!-- Aura Browser mark: a rounded white "A", inside the 66dp adaptive-icon safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M33,76 L54,31 L75,76 M40.5,62 L67.5,62"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="8.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
