@@ -173,7 +173,9 @@ class BrowserViewModel @Inject constructor(
 
     // ---- Pop-ups and shields ----------------------------------------------------------------
 
-    private val gate = object : PopupGate {
+    private val gate: PopupGate by lazy { createGate() }
+
+    private fun createGate() = object : PopupGate {
         override fun popupWithoutGesture(session: EngineSession, openerUrl: String, targetUrl: String?): Boolean {
             val s = settings.value
             return popupRules.popupWithoutGesture(s.blockPopups, openerUrl, s.popupAllowList) == PopupRules.Verdict.Allow

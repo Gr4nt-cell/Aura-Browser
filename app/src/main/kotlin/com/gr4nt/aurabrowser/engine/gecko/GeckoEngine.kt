@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import com.gr4nt.aurabrowser.BuildConfig
+import com.gr4nt.aurabrowser.engine.ContentBlocker
 import com.gr4nt.aurabrowser.engine.CookiePolicy
 import com.gr4nt.aurabrowser.engine.DarkPages
 import com.gr4nt.aurabrowser.engine.Engine
@@ -40,7 +41,8 @@ class GeckoEngine(context: Context) : Engine {
     private var settings = EngineSettings()
     private var currentView: WeakReference<GeckoView>? = null
 
-    override val blocker = GeckoBlocker(this)
+    private val geckoBlocker = GeckoBlocker(this)
+    override val blocker: ContentBlocker get() = geckoBlocker
     override var popupGate: PopupGate = PopupGate.AllowAll
 
     val runtime: GeckoRuntime by lazy {
@@ -67,7 +69,7 @@ class GeckoEngine(context: Context) : Engine {
         if (!runtimeStarted) {
             runtimeStarted = true
             runtime
-            blocker.start()
+            geckoBlocker.start()
         }
         return runtime
     }
@@ -79,7 +81,7 @@ class GeckoEngine(context: Context) : Engine {
     internal fun createPanelSession(): GeckoEngineSession =
         GeckoEngineSession(::runtimeNow, false, false, this, openNow = false, isPanel = true)
 
-    internal fun attachBlocker(session: GeckoEngineSession) = blocker.attach(session)
+    internal fun attachBlocker(session: GeckoEngineSession) = geckoBlocker.attach(session)
 
     internal fun setTabActive(gecko: GeckoSession, active: Boolean) {
         if (!runtimeStarted || !active) return
