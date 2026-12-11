@@ -6,7 +6,7 @@ on:
     branches: [main, 'rewrite/**']
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -99,6 +99,21 @@ jobs:
           name: AuraBrowser-aab
           path: out/*.aab
           if-no-files-found: error
+
+      - name: Publish APK to a GitHub prerelease (direct phone download)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/rewrite/3.0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          TAG=aura-3-latest
+          cp "out/AuraBrowser-$VERSION.apk" out/AuraBrowser.apk
+          gh release delete "$TAG" --yes --cleanup-tag -R "$GITHUB_REPOSITORY" || true
+          gh release create "$TAG" out/AuraBrowser.apk "out/AuraBrowser-$VERSION.apk" \
+            -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+            --title "Aura Browser $VERSION (test build)" \
+            --notes "Latest test build from rewrite/3.0 ($GITHUB_SHA). Download AuraBrowser.apk on your phone and install it."
+          echo "Download: https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/AuraBrowser.apk"
 
       - uses: actions/upload-artifact@v4
         if: failure()
