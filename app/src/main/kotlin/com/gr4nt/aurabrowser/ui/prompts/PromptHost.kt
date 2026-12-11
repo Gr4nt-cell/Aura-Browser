@@ -365,7 +365,7 @@ private fun SourceRow(icon: ImageVector?, label: String, onClick: () -> Unit) {
     }
 }
 
-/** Turns `accept` entries such as ".pdf" or "image/*" into MIME types the system pickers understand. */
+/** Turns `accept` entries such as ".pdf" or "image/(any)" into MIME types the system pickers understand. */
 internal fun normaliseMimes(accept: List<String>): List<String> =
     accept.flatMap { it.split(',') }
         .map { it.trim().lowercase() }
