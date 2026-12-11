@@ -50,7 +50,7 @@ object DownloadJobs {
             .setExtras(extras)
             .setRequiredNetworkType(if (e.wifiOnly) JobInfo.NETWORK_TYPE_UNMETERED else JobInfo.NETWORK_TYPE_ANY)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val remaining = if (e.totalBytes > 0) (e.totalBytes - e.downloadedBytes).coerceAtLeast(0) else JobInfo.NETWORK_BYTES_UNKNOWN
+            val remaining = if (e.totalBytes > 0) (e.totalBytes - e.downloadedBytes).coerceAtLeast(0) else JobInfo.NETWORK_BYTES_UNKNOWN.toLong()
             b.setEstimatedNetworkBytes(remaining, 0)
         }
         return b
