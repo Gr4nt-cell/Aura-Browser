@@ -10,8 +10,12 @@ val geckoViewVersion = "162.0.20261204170453"
 
 android {
     namespace = "com.gr4nt.aurabrowser"
-    // GeckoView 162 and Compose 1.12 need API 37 to compile against; the app still targets 36.
-    compileSdk = 37
+    // GeckoView 162 and Compose 1.12 need API 37.2 to compile against; the app still targets 36.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 2
+        }
+    }
 
     defaultConfig {
         applicationId = "com.gr4nt.aurabrowser"
