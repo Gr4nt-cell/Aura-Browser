@@ -83,6 +83,8 @@ jobs:
             "$BT/apksigner" verify --print-certs "$APK" | head -3
             "$BT/aapt2" dump badging "$APK" | grep -E "^package:|sdkVersion|targetSdkVersion|native-code" || true
             ls -l "$APK"
+            echo "Largest entries in $ABI APK (compressed size, bytes):"
+            unzip -lv "$APK" | awk 'NR>3 && $3 ~ /^[0-9]+$/ {print $3, $1, $8}' | sort -nr | head -15
             cp "$APK" "out/AuraBrowser-$VERSION-$ABI.apk"
           done
           cp app/build/outputs/bundle/release/app-release.aab "out/AuraBrowser-$VERSION.aab"
