@@ -1,10 +1,7 @@
 package com.gr4nt.aurabrowser.browser
 
-import android.app.DownloadManager
 import android.content.Context
 import android.net.Uri
-import android.os.Environment
-import android.webkit.URLUtil
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +11,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gr4nt.aurabrowser.blocking.PopupRules
 import com.gr4nt.aurabrowser.data.UrlInput
+import com.gr4nt.aurabrowser.download.AuraDownloads
+import com.gr4nt.aurabrowser.download.NewDownload
 import com.gr4nt.aurabrowser.data.db.AuraDatabase
 import com.gr4nt.aurabrowser.data.db.Bookmark
 import com.gr4nt.aurabrowser.data.db.HistoryEntry
@@ -54,6 +53,8 @@ sealed interface UiEvent {
     data class OpenExternal(val uri: String) : UiEvent
     data class Share(val title: String?, val text: String) : UiEvent
     data class Toast(val message: String) : UiEvent
+    /** Ask for the notification permission (Android 13+) so download progress can be shown. */
+    data object NotificationPermission : UiEvent
 }
 
 /** The "Pop-up blocked" pill. */
@@ -67,8 +68,13 @@ class BrowserViewModel @Inject constructor(
     val engine: Engine,
     private val db: AuraDatabase,
     private val settingsRepo: SettingsRepository,
+    val downloads: AuraDownloads,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
+
+    /** The Downloads screen, and the add-download sheet with a URL to prefill (null = closed). */
+    var downloadsOpen by mutableStateOf(false)
+    var addDownloadUrl by mutableStateOf<String?>(null)
 
     val settings: StateFlow<AuraSettings> =
         settingsRepo.settings.stateIn(viewModelScope, SharingStarted.Eagerly, AuraSettings())
@@ -481,7 +487,21 @@ class BrowserViewModel @Inject constructor(
     }
 
     fun downloadUrl(url: String) {
-        startDownload(EngineEvent.Download(url, null, null, -1L, null, selected?.url()))
+        startDownload(EngineEvent.Download(url, null, null, -1L, null, selected?.url(), private = selected?.isPrivate == true))
+    }
+
+    /** Opens the add-download sheet, e.g. for a link shared from another app. */
+    fun requestAddDownload(url: String?) {
+        downloadsOpen = true
+        addDownloadUrl = url.orEmpty()
+    }
+
+    fun addDownload(request: NewDownload) {
+        viewModelScope.launch {
+            val e = downloads.add(request)
+            _events.tryEmit(UiEvent.NotificationPermission)
+            _events.tryEmit(UiEvent.Toast(if (e.notBefore > System.currentTimeMillis()) "Scheduled ${e.fileName}" else "Downloading ${e.fileName}"))
+        }
     }
 
     fun toast(message: String) {
@@ -585,27 +605,29 @@ class BrowserViewModel @Inject constructor(
         prompts.remove(request)
     }
 
-    /**
-     * Phase 1 hands files to Android's system download manager. Phase 3 replaces this with
-     * Aura's own multi-connection download manager.
-     */
+    /** Hands a page's download to Aura's download manager, reusing the connection the page opened. */
     private fun startDownload(e: EngineEvent.Download) {
-        val uri = runCatching { Uri.parse(e.url) }.getOrNull() ?: return
-        if (uri.scheme != "http" && uri.scheme != "https") {
-            _events.tryEmit(UiEvent.Toast("This kind of download arrives with the new download manager"))
+        val scheme = e.url.substringBefore(':').lowercase()
+        if (scheme != "http" && scheme != "https" && scheme != "ftp") {
+            e.response?.close()
+            _events.tryEmit(UiEvent.Toast("Saving blob and data links arrives with the media downloader"))
             return
         }
-        val name = URLUtil.guessFileName(e.url, e.contentDisposition, e.contentType)
-        val req = DownloadManager.Request(uri)
-            .setTitle(name)
-            .setMimeType(e.contentType)
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "Aura Browser/$name")
-        e.referer?.let { req.addRequestHeader("Referer", it) }
-        val dm = context.getSystemService(DownloadManager::class.java)
-        runCatching { dm.enqueue(req) }
-            .onSuccess { _events.tryEmit(UiEvent.Toast("Downloading $name")) }
-            .onFailure { _events.tryEmit(UiEvent.Toast("Couldn't start the download")) }
+        viewModelScope.launch {
+            val entity = downloads.add(
+                NewDownload(
+                    url = e.url,
+                    mimeType = e.contentType,
+                    contentDisposition = e.contentDisposition,
+                    referer = e.referer,
+                    userAgent = e.userAgent,
+                    private = e.private,
+                ),
+                opened = e.response,
+            )
+            _events.tryEmit(UiEvent.NotificationPermission)
+            _events.tryEmit(UiEvent.Toast("Downloading ${entity.fileName}"))
+        }
     }
 
     // ---- Thumbnails and persistence ---------------------------------------------------------

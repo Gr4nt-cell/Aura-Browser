@@ -55,6 +55,14 @@ data class AuraSettings(
     val strictTracking: Boolean = true,
     /** Sites (registrable domains) allowed to open pop-ups. */
     val popupAllowList: Set<String> = emptySet(),
+    /** Connections per download, 1–32. */
+    val downloadConnections: Int = 8,
+    /** Total download speed cap in KB/s; 0 = no limit. */
+    val downloadSpeedLimitKb: Int = 0,
+    val downloadWifiOnly: Boolean = false,
+    val maxParallelDownloads: Int = 3,
+    /** Offer to download a link found on the clipboard. */
+    val clipboardLinks: Boolean = true,
 )
 
 private val Context.store: DataStore<Preferences> by preferencesDataStore(name = "aura_settings")
@@ -82,6 +90,11 @@ class SettingsRepository(private val context: Context) {
         val cookies = stringPreferencesKey("cookie_mode")
         val strict = booleanPreferencesKey("strict_tracking")
         val popupAllow = stringSetPreferencesKey("popup_allow")
+        val dlConnections = intPreferencesKey("dl_connections")
+        val dlSpeed = intPreferencesKey("dl_speed_kb")
+        val dlWifi = booleanPreferencesKey("dl_wifi_only")
+        val dlParallel = intPreferencesKey("dl_parallel")
+        val clipboard = booleanPreferencesKey("clipboard_links")
     }
 
     val settings: Flow<AuraSettings> = context.store.data.map { read(it) }
@@ -114,6 +127,11 @@ class SettingsRepository(private val context: Context) {
             cookies = enumOr(p[K.cookies], d.cookies),
             strictTracking = p[K.strict] ?: d.strictTracking,
             popupAllowList = p[K.popupAllow] ?: d.popupAllowList,
+            downloadConnections = (p[K.dlConnections] ?: d.downloadConnections).coerceIn(1, 32),
+            downloadSpeedLimitKb = p[K.dlSpeed] ?: d.downloadSpeedLimitKb,
+            downloadWifiOnly = p[K.dlWifi] ?: d.downloadWifiOnly,
+            maxParallelDownloads = (p[K.dlParallel] ?: d.maxParallelDownloads).coerceIn(1, 6),
+            clipboardLinks = p[K.clipboard] ?: d.clipboardLinks,
         )
     }
 
@@ -139,6 +157,11 @@ class SettingsRepository(private val context: Context) {
         p[K.cookies] = n.cookies.name
         p[K.strict] = n.strictTracking
         p[K.popupAllow] = n.popupAllowList
+        p[K.dlConnections] = n.downloadConnections
+        p[K.dlSpeed] = n.downloadSpeedLimitKb
+        p[K.dlWifi] = n.downloadWifiOnly
+        p[K.dlParallel] = n.maxParallelDownloads
+        p[K.clipboard] = n.clipboardLinks
     }
 
     private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =

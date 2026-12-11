@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.gr4nt.aurabrowser.data.db.AuraDatabase
 import com.gr4nt.aurabrowser.data.settings.SettingsRepository
+import com.gr4nt.aurabrowser.download.DownloadDatabase
 import com.gr4nt.aurabrowser.engine.Engine
 import com.gr4nt.aurabrowser.engine.gecko.GeckoEngine
 import dagger.Module
@@ -24,6 +25,10 @@ object AppModule {
     @Provides @Singleton
     fun database(@ApplicationContext context: Context): AuraDatabase =
         Room.databaseBuilder(context, AuraDatabase::class.java, "aura.db").build()
+
+    @Provides @Singleton
+    fun downloadDatabase(@ApplicationContext context: Context): DownloadDatabase =
+        Room.databaseBuilder(context, DownloadDatabase::class.java, "downloads.db").build()
 
     @Provides @Singleton
     fun settings(@ApplicationContext context: Context): SettingsRepository = SettingsRepository(context)

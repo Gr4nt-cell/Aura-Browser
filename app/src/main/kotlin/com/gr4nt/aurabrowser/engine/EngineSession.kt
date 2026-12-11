@@ -26,6 +26,9 @@ interface Engine {
     @Composable
     fun View(session: EngineSession, modifier: Modifier, bottomInsetPx: Int, liveBackdrop: Boolean)
 
+    /** Makes requests through the engine's network stack (its cookies and user agent), for downloads. */
+    val transport: com.gr4nt.aurabrowser.download.core.HttpTransport
+
     /** Grabs the pixels currently shown, for tab thumbnails. Null if nothing is showing. */
     suspend fun captureVisible(): Bitmap?
 }
@@ -119,7 +122,20 @@ sealed interface EngineEvent {
     data class NewWindow(val session: EngineSession, val url: String) : EngineEvent
     data object CloseRequested : EngineEvent
     data class ContextMenu(val linkUrl: String?, val mediaUrl: String?, val title: String?, val isImage: Boolean) : EngineEvent
-    data class Download(val url: String, val contentType: String?, val contentDisposition: String?, val contentLength: Long, val userAgent: String?, val referer: String?) : EngineEvent
+    /**
+     * The page started a download. [response] is the engine's open response (body not read yet),
+     * so the download manager can use it as its first connection; null when not available.
+     */
+    data class Download(
+        val url: String,
+        val contentType: String?,
+        val contentDisposition: String?,
+        val contentLength: Long,
+        val userAgent: String?,
+        val referer: String?,
+        val private: Boolean = false,
+        val response: com.gr4nt.aurabrowser.download.core.HttpResponse? = null,
+    ) : EngineEvent
     data class ExternalApp(val uri: String) : EngineEvent
     data class Prompt(val request: PromptRequest) : EngineEvent
     data class PageLoaded(val url: String, val title: String) : EngineEvent

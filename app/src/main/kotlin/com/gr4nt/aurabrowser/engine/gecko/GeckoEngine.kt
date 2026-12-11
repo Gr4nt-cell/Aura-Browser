@@ -45,6 +45,8 @@ class GeckoEngine(context: Context) : Engine {
     override val blocker: ContentBlocker get() = geckoBlocker
     override var popupGate: PopupGate = PopupGate.AllowAll
 
+    override val transport: com.gr4nt.aurabrowser.download.core.HttpTransport = GeckoTransport(::runtimeNow)
+
     val runtime: GeckoRuntime by lazy {
         val builder = GeckoRuntimeSettings.Builder()
             .consoleOutput(BuildConfig.DEBUG)

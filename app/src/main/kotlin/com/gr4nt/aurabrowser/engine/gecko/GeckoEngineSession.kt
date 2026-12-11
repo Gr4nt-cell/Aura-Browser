@@ -194,9 +194,10 @@ class GeckoEngineSession(
                         contentLength = header("Content-Length")?.toLongOrNull() ?: -1L,
                         userAgent = null,
                         referer = _state.value.url.takeIf { it.startsWith("http") },
+                        private = isPrivate,
+                        response = if (response.body != null) response.toHttpResponse() else null,
                     ),
                 )
-                runCatching { response.body?.close() }
             }
 
             override fun onCrash(session: GeckoSession) {

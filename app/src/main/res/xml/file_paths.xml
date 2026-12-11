@@ -3,4 +3,6 @@
     <cache-path name="capture" path="capture/" />
     <files-path name="downloads" path="downloads/" />
     <external-files-path name="external_downloads" path="Download/" />
+    <!-- Android 8-9 with storage permission: Download/Aura Browser -->
+    <external-path name="public_downloads" path="Download/" />
 </paths>

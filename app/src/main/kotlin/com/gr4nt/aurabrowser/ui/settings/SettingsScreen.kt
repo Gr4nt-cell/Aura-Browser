@@ -26,6 +26,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -37,6 +39,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.gr4nt.aurabrowser.BuildConfig
 import com.gr4nt.aurabrowser.browser.BrowserViewModel
 import com.gr4nt.aurabrowser.data.settings.CookieMode
@@ -123,6 +126,36 @@ fun SettingsScreen(vm: BrowserViewModel, onClose: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     SegmentedControl(listOf("Allow", "Isolate", "Block"), s.cookies.ordinal, { i -> vm.updateSettings { it.copy(cookies = CookieMode.entries[i]) } }, Modifier.fillMaxWidth())
                     Note("Isolate keeps each site's third-party cookies in their own jar, so logins keep working but cross-site tracking doesn't.")
+                }
+                Group("Downloads") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Connections per download", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        Text("${s.downloadConnections}", style = MaterialTheme.typography.labelLarge, color = c.accent)
+                    }
+                    Slider(
+                        value = s.downloadConnections.toFloat(),
+                        onValueChange = { v -> vm.updateSettings { it.copy(downloadConnections = v.roundToInt().coerceIn(1, 32)) } },
+                        valueRange = 1f..32f,
+                        steps = 30,
+                        colors = SliderDefaults.colors(thumbColor = c.accent, activeTrackColor = c.accent),
+                    )
+                    Text("Speed limit", style = MaterialTheme.typography.bodyMedium, color = c.secondaryText)
+                    Spacer(Modifier.height(8.dp))
+                    val limits = listOf(0, 512, 1024, 5120)
+                    SegmentedControl(
+                        listOf("None", "512 KB/s", "1 MB/s", "5 MB/s"),
+                        limits.indexOf(s.downloadSpeedLimitKb).coerceAtLeast(0),
+                        { i -> vm.updateSettings { it.copy(downloadSpeedLimitKb = limits[i]) } },
+                        Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Text("Downloads at the same time", style = MaterialTheme.typography.bodyMedium, color = c.secondaryText)
+                    Spacer(Modifier.height(8.dp))
+                    SegmentedControl(listOf("1", "2", "3", "4", "5"), (s.maxParallelDownloads - 1).coerceIn(0, 4), { i -> vm.updateSettings { it.copy(maxParallelDownloads = i + 1) } }, Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(6.dp))
+                    ToggleRow("Only on Wi-Fi", s.downloadWifiOnly) { v -> vm.updateSettings { it.copy(downloadWifiOnly = v) } }
+                    ToggleRow("Offer links from the clipboard", s.clipboardLinks) { v -> vm.updateSettings { it.copy(clipboardLinks = v) } }
+                    Note("Files are saved in Downloads/Aura Browser, sorted into Video, Music, Images, Documents, Archives and Apps.")
                 }
                 Group("Websites") {
                     ToggleRow("Desktop sites on large screens", s.desktopOnLargeScreens) { v -> vm.updateSettings { it.copy(desktopOnLargeScreens = v) } }
