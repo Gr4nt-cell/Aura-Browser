@@ -35,7 +35,7 @@ list, uBlock filters) are taken at build time from the pinned
 (SHA-256 checked). Pop-up and redirect rules live in `blocking/PopupRules.kt`.
 
 The engine is only reached through `engine/EngineSession.kt` (`engine/web/` is the WebView
-implementation). The GeckoView version is kept at the git tag `gecko-final`.
+implementation). The last GeckoView version is commit 8df73e0 on this branch.
 
 ## Glass
 

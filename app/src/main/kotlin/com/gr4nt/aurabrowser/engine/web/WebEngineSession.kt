@@ -393,7 +393,7 @@ class WebEngineSession(
         override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
             emit(
                 EngineEvent.Prompt(
-                    PromptRequest.Permission(null, hostOf(origin), PromptRequest.Permission.Kind.Location) { ok ->
+                    PromptRequest.Permission(null, hostOf(origin) ?: origin, PromptRequest.Permission.Kind.Location) { ok ->
                         if (!ok) {
                             callback.invoke(origin, false, false)
                         } else {
