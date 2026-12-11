@@ -2,12 +2,14 @@ package com.gr4nt.aurabrowser.data.settings
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -21,6 +23,9 @@ enum class SearchEngine(val label: String, val template: String) {
     Brave("Brave Search", "https://search.brave.com/search?q=%s"),
     Ecosia("Ecosia", "https://www.ecosia.org/search?q=%s"),
 }
+
+/** Mirrors the engine's cookie policy; kept separate so settings don't depend on the engine. */
+enum class CookieMode { AllowAll, IsolateThirdParty, BlockThirdParty }
 
 enum class StartBackground { Aurora, Dusk, Ocean, Meadow, Plain }
 
@@ -42,6 +47,14 @@ data class AuraSettings(
     val httpsOnly: Boolean = true,
     val desktopOnLargeScreens: Boolean = true,
     val restoreTabs: Boolean = true,
+    /** uBlock Origin on/off for every site (per-site switch lives in its panel). */
+    val adBlocking: Boolean = true,
+    val blockPopups: Boolean = true,
+    val cookies: CookieMode = CookieMode.IsolateThirdParty,
+    /** Strict tracking protection: trackers, fingerprinters, cryptominers, social trackers. */
+    val strictTracking: Boolean = true,
+    /** Sites (registrable domains) allowed to open pop-ups. */
+    val popupAllowList: Set<String> = emptySet(),
 )
 
 private val Context.store: DataStore<Preferences> by preferencesDataStore(name = "aura_settings")
@@ -64,11 +77,22 @@ class SettingsRepository(private val context: Context) {
         val httpsOnly = booleanPreferencesKey("https_only")
         val desktopLarge = booleanPreferencesKey("desktop_large")
         val restore = booleanPreferencesKey("restore_tabs")
+        val adBlocking = booleanPreferencesKey("ad_blocking")
+        val blockPopups = booleanPreferencesKey("block_popups")
+        val cookies = stringPreferencesKey("cookie_mode")
+        val strict = booleanPreferencesKey("strict_tracking")
+        val popupAllow = stringSetPreferencesKey("popup_allow")
     }
 
-    val settings: Flow<AuraSettings> = context.store.data.map { p ->
+    val settings: Flow<AuraSettings> = context.store.data.map { read(it) }
+
+    suspend fun update(transform: (AuraSettings) -> AuraSettings) {
+        context.store.edit { p -> write(p, transform(read(p))) }
+    }
+
+    private fun read(p: Preferences): AuraSettings {
         val d = AuraSettings()
-        AuraSettings(
+        return AuraSettings(
             tabBarLayout = enumOr(p[K.layout], d.tabBarLayout),
             theme = enumOr(p[K.theme], d.theme),
             accentArgb = p[K.accent] ?: d.accentArgb,
@@ -85,48 +109,36 @@ class SettingsRepository(private val context: Context) {
             httpsOnly = p[K.httpsOnly] ?: d.httpsOnly,
             desktopOnLargeScreens = p[K.desktopLarge] ?: d.desktopOnLargeScreens,
             restoreTabs = p[K.restore] ?: d.restoreTabs,
+            adBlocking = p[K.adBlocking] ?: d.adBlocking,
+            blockPopups = p[K.blockPopups] ?: d.blockPopups,
+            cookies = enumOr(p[K.cookies], d.cookies),
+            strictTracking = p[K.strict] ?: d.strictTracking,
+            popupAllowList = p[K.popupAllow] ?: d.popupAllowList,
         )
     }
 
-    suspend fun update(transform: (AuraSettings) -> AuraSettings) {
-        context.store.edit { p ->
-            val d = AuraSettings()
-            val current = AuraSettings(
-                tabBarLayout = enumOr(p[K.layout], d.tabBarLayout),
-                theme = enumOr(p[K.theme], d.theme),
-                accentArgb = p[K.accent] ?: d.accentArgb,
-                searchEngine = enumOr(p[K.search], d.searchEngine),
-                startBackground = enumOr(p[K.background], d.startBackground),
-                showFavorites = p[K.favorites] ?: d.showFavorites,
-                showFrequent = p[K.frequent] ?: d.showFrequent,
-                showReadingList = p[K.reading] ?: d.showReadingList,
-                showPrivacyReport = p[K.privacy] ?: d.showPrivacyReport,
-                textScale = p[K.textScale] ?: d.textScale,
-                haptics = p[K.haptics] ?: d.haptics,
-                glassBlurOverPages = p[K.glass] ?: d.glassBlurOverPages,
-                verticalTabs = p[K.vertical] ?: d.verticalTabs,
-                httpsOnly = p[K.httpsOnly] ?: d.httpsOnly,
-                desktopOnLargeScreens = p[K.desktopLarge] ?: d.desktopOnLargeScreens,
-                restoreTabs = p[K.restore] ?: d.restoreTabs,
-            )
-            val n = transform(current)
-            p[K.layout] = n.tabBarLayout.name
-            p[K.theme] = n.theme.name
-            p[K.accent] = n.accentArgb
-            p[K.search] = n.searchEngine.name
-            p[K.background] = n.startBackground.name
-            p[K.favorites] = n.showFavorites
-            p[K.frequent] = n.showFrequent
-            p[K.reading] = n.showReadingList
-            p[K.privacy] = n.showPrivacyReport
-            p[K.textScale] = n.textScale
-            p[K.haptics] = n.haptics
-            p[K.glass] = n.glassBlurOverPages
-            p[K.vertical] = n.verticalTabs
-            p[K.httpsOnly] = n.httpsOnly
-            p[K.desktopLarge] = n.desktopOnLargeScreens
-            p[K.restore] = n.restoreTabs
-        }
+    private fun write(p: MutablePreferences, n: AuraSettings) {
+        p[K.layout] = n.tabBarLayout.name
+        p[K.theme] = n.theme.name
+        p[K.accent] = n.accentArgb
+        p[K.search] = n.searchEngine.name
+        p[K.background] = n.startBackground.name
+        p[K.favorites] = n.showFavorites
+        p[K.frequent] = n.showFrequent
+        p[K.reading] = n.showReadingList
+        p[K.privacy] = n.showPrivacyReport
+        p[K.textScale] = n.textScale
+        p[K.haptics] = n.haptics
+        p[K.glass] = n.glassBlurOverPages
+        p[K.vertical] = n.verticalTabs
+        p[K.httpsOnly] = n.httpsOnly
+        p[K.desktopLarge] = n.desktopOnLargeScreens
+        p[K.restore] = n.restoreTabs
+        p[K.adBlocking] = n.adBlocking
+        p[K.blockPopups] = n.blockPopups
+        p[K.cookies] = n.cookies.name
+        p[K.strict] = n.strictTracking
+        p[K.popupAllow] = n.popupAllowList
     }
 
     private inline fun <reified E : Enum<E>> enumOr(name: String?, default: E): E =

@@ -20,6 +20,7 @@ import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebResponse
 import java.util.UUID
 
@@ -29,6 +30,8 @@ class GeckoEngineSession(
     desktopMode: Boolean,
     private val engine: GeckoEngine,
     openNow: Boolean,
+    /** The blocker's popup panel rather than a page tab. */
+    val isPanel: Boolean = false,
 ) : EngineSession {
 
     override val id: String = UUID.randomUUID().toString()
@@ -51,10 +54,38 @@ class GeckoEngineSession(
 
     private var pendingUrl: String? = null
     private var lastFindQuery: String? = null
+    private var appNavigation: String? = null
+    private var openedWindowAt = 0L
+    private var lastBadge = 0
+
+    /** uBlock Origin's toolbar action for this tab; clicking it opens the shield panel. */
+    var lastBlockerAction: WebExtension.Action? = null
+        private set
+
+    internal val blockerActions = object : WebExtension.ActionDelegate {
+        override fun onBrowserAction(extension: WebExtension, session: GeckoSession?, action: WebExtension.Action) {
+            lastBlockerAction = action
+            val text = action.badgeText.orEmpty()
+            val n = parseBadge(text)
+            if (n > lastBadge) emit(EngineEvent.BlockerCount(n - lastBadge))
+            lastBadge = n
+            _state.update { it.copy(blockedBadge = text) }
+        }
+    }
+
+    private fun parseBadge(text: String): Int {
+        val t = text.trim().lowercase()
+        if (t.isEmpty()) return 0
+        return when {
+            t.endsWith("k") -> ((t.dropLast(1).toDoubleOrNull() ?: 0.0) * 1000).toInt()
+            else -> t.filter { it.isDigit() }.toIntOrNull() ?: 0
+        }
+    }
 
     init {
         gecko.progressDelegate = object : GeckoSession.ProgressDelegate {
             override fun onPageStart(session: GeckoSession, url: String) {
+                lastBadge = 0
                 _state.update { it.copy(loading = true, progress = 5, url = url) }
             }
 
@@ -93,15 +124,37 @@ class GeckoEngineSession(
 
             override fun onLoadRequest(session: GeckoSession, request: GeckoSession.NavigationDelegate.LoadRequest): GeckoResult<AllowOrDeny>? {
                 val scheme = Uri.parse(request.uri).scheme?.lowercase() ?: return GeckoResult.allow()
-                return if (scheme in WEB_SCHEMES) {
-                    GeckoResult.allow()
-                } else {
+                if (scheme !in WEB_SCHEMES) {
                     emit(EngineEvent.ExternalApp(request.uri))
-                    GeckoResult.deny()
+                    return GeckoResult.deny()
                 }
+                if (isPanel || (scheme != "http" && scheme != "https")) return GeckoResult.allow()
+                if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) return GeckoResult.allow()
+                if (request.uri == appNavigation) {
+                    appNavigation = null
+                    return GeckoResult.allow()
+                }
+                val since = if (openedWindowAt > 0) System.currentTimeMillis() - openedWindowAt else null
+                val ok = engine.popupGate.navigation(this@GeckoEngineSession, request.uri, request.hasUserGesture, request.isRedirect, since)
+                if (ok) return GeckoResult.allow()
+                val tabUnder = since != null && since < 3_000 && !request.isRedirect
+                emit(
+                    EngineEvent.PopupBlocked(
+                        request.uri,
+                        _state.value.url,
+                        if (tabUnder) EngineEvent.PopupBlocked.Kind.TabUnder else EngineEvent.PopupBlocked.Kind.Redirect,
+                    ),
+                )
+                return GeckoResult.deny()
             }
 
             override fun onNewSession(session: GeckoSession, uri: String): GeckoResult<GeckoSession>? {
+                val opener = _state.value.url
+                if (!isPanel && !engine.popupGate.newWindow(this@GeckoEngineSession, opener, uri)) {
+                    emit(EngineEvent.PopupBlocked(uri, opener, EngineEvent.PopupBlocked.Kind.Popup))
+                    return null
+                }
+                openedWindowAt = System.currentTimeMillis()
                 val child = engine.createSession(private = isPrivate, desktopMode = _state.value.desktopMode, openNow = false) as GeckoEngineSession
                 emit(EngineEvent.NewWindow(child, uri))
                 return GeckoResult.fromValue(child.gecko)
@@ -170,8 +223,20 @@ class GeckoEngineSession(
             }
         }
 
-        gecko.promptDelegate = GeckoPrompts { emit(EngineEvent.Prompt(it)) }
-        gecko.permissionDelegate = GeckoPermissions { emit(EngineEvent.Prompt(it)) }
+        gecko.promptDelegate = GeckoPrompts(
+            post = { emit(EngineEvent.Prompt(it)) },
+            allowPopup = { target ->
+                val opener = _state.value.url
+                val ok = isPanel || engine.popupGate.popupWithoutGesture(this, opener, target)
+                if (!ok) emit(EngineEvent.PopupBlocked(target, opener, EngineEvent.PopupBlocked.Kind.Popup)) else openedWindowAt = System.currentTimeMillis()
+                ok
+            },
+        )
+        gecko.permissionDelegate = GeckoPermissions(
+            post = { emit(EngineEvent.Prompt(it)) },
+            onNotificationsBlocked = { origin -> emit(EngineEvent.PopupBlocked(null, origin, EngineEvent.PopupBlocked.Kind.Notifications)) },
+        )
+        if (!isPanel) engine.attachBlocker(this)
 
         if (openNow) gecko.open(runtimeProvider())
     }
@@ -194,6 +259,7 @@ class GeckoEngineSession(
 
     override fun load(url: String) {
         ensureOpen()
+        appNavigation = url
         _state.update { it.copy(url = url, loading = true, progress = 5) }
         gecko.loadUri(url)
     }
@@ -232,6 +298,8 @@ class GeckoEngineSession(
     override fun setActive(active: Boolean) {
         gecko.setActive(active)
         gecko.setFocused(active)
+        // Lets extensions (the blocker's panel and picker) know which tab is in front.
+        if (!isPanel) engine.setTabActive(gecko, active)
     }
 
     override fun exitFullscreen() = gecko.exitFullScreen()

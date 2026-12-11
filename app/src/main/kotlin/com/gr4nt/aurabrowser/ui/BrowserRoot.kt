@@ -45,6 +45,8 @@ import com.gr4nt.aurabrowser.ui.phone.PhoneActions
 import com.gr4nt.aurabrowser.ui.phone.PhoneBrowser
 import com.gr4nt.aurabrowser.ui.prompts.PromptHost
 import com.gr4nt.aurabrowser.ui.settings.SettingsScreen
+import com.gr4nt.aurabrowser.ui.shields.PopupPill
+import com.gr4nt.aurabrowser.ui.shields.ShieldPanelSheet
 import com.gr4nt.aurabrowser.ui.tabs.TabOverview
 import com.gr4nt.aurabrowser.ui.theme.AuraTheme
 import com.gr4nt.aurabrowser.ui.theme.Springs
@@ -102,7 +104,7 @@ fun BrowserRoot(vm: BrowserViewModel, windowSize: WindowSizeClass) {
         val haptics = rememberHaptics(settings.haptics)
         CompositionLocalProvider(LocalHaptics provides haptics) {
             val activity = context as? Activity
-            BackHandler(enabled = !overview && !menu && !library && !settingsOpen && !editing) {
+            BackHandler(enabled = !overview && !menu && !library && !settingsOpen && !editing && vm.shieldPanel == null) {
                 if (!vm.back()) activity?.moveTaskToBack(true)
             }
             // Light/dark status bar icons follow the chrome.
@@ -126,6 +128,7 @@ fun BrowserRoot(vm: BrowserViewModel, windowSize: WindowSizeClass) {
                             openMenu = { menu = true },
                             openLibrary = { library = true },
                             editAddress = { editing = true },
+                            openShield = { vm.openShieldPanel() },
                         )
                     }
                     PhoneBrowser(
@@ -136,6 +139,8 @@ fun BrowserRoot(vm: BrowserViewModel, windowSize: WindowSizeClass) {
                         actions = actions,
                     )
                 }
+
+                PopupPill(vm, Modifier.align(Alignment.TopCenter))
 
                 if (vm.findOpen) FindBar(vm, Modifier.align(Alignment.BottomCenter))
 
@@ -162,10 +167,12 @@ fun BrowserRoot(vm: BrowserViewModel, windowSize: WindowSizeClass) {
                     visible = menu,
                     onDismiss = { menu = false },
                     openSettings = { settingsOpen = true },
+                    openShield = { vm.openShieldPanel() },
                     comingSoon = { what -> vm.toast("$what arrives in a later update") },
                 )
                 LibrarySheet(vm, library, onDismiss = { library = false })
                 ContextMenuSheet(vm)
+                ShieldPanelSheet(vm)
 
                 AnimatedVisibility(
                     settingsOpen,

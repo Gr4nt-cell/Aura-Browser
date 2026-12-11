@@ -40,7 +40,7 @@ import kotlin.math.roundToInt
 
 /** The page menu: navigation, aA text size, and page tools. */
 @Composable
-fun PageMenu(vm: BrowserViewModel, visible: Boolean, onDismiss: () -> Unit, openSettings: () -> Unit, comingSoon: (String) -> Unit) {
+fun PageMenu(vm: BrowserViewModel, visible: Boolean, onDismiss: () -> Unit, openSettings: () -> Unit, openShield: () -> Unit, comingSoon: (String) -> Unit) {
     val c = Aura.colors
     val tab = vm.selected
     val settings by vm.settings.collectAsState()
@@ -86,7 +86,7 @@ fun PageMenu(vm: BrowserViewModel, visible: Boolean, onDismiss: () -> Unit, open
                 MenuItem(AuraIcons.Desktop, if (state.desktopMode) "Mobile Site" else "Desktop Site", hasPage) { vm.toggleDesktop() },
                 MenuItem(AuraIcons.Find, "Find on Page", hasPage) { vm.openFind() },
                 MenuItem(AuraIcons.HideBars, "Hide Toolbar", hasPage) { vm.toolbarHidden = true },
-                MenuItem(AuraIcons.Picker, "Block Element", hasPage) { comingSoon("The element picker") },
+                MenuItem(AuraIcons.Picker, "Block Element", hasPage) { openShield() },
                 MenuItem(AuraIcons.Download, "Download Media", hasPage) { comingSoon("The media downloader") },
                 MenuItem(AuraIcons.Bookmark, "Add Bookmark", hasPage) { vm.addBookmark(favorite = false) },
                 MenuItem(AuraIcons.Star, "Add to Favorites", hasPage) { vm.addBookmark(favorite = true) },

@@ -56,6 +56,7 @@ import com.gr4nt.aurabrowser.ui.components.TabCountButton
 import com.gr4nt.aurabrowser.ui.glass.LocalGlassBackdrop
 import com.gr4nt.aurabrowser.ui.glass.glass
 import com.gr4nt.aurabrowser.ui.icons.AuraIcons
+import com.gr4nt.aurabrowser.ui.shields.ShieldButton
 import com.gr4nt.aurabrowser.ui.start.StartPage
 import com.gr4nt.aurabrowser.ui.theme.Aura
 import com.gr4nt.aurabrowser.ui.theme.Springs
@@ -69,6 +70,7 @@ class PhoneActions(
     val openMenu: () -> Unit,
     val openLibrary: () -> Unit,
     val editAddress: () -> Unit,
+    val openShield: () -> Unit,
 )
 
 /**
@@ -231,6 +233,7 @@ private fun CompactBar(vm: BrowserViewModel, tab: BrowserTab, state: PageState, 
                     Row(Modifier.fillMaxSize().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         ChromeButton(AuraIcons.PageMenu, "Page menu", onClick = actions.openMenu)
                         AddressLabel(state, isStart, tab.isPrivate, Modifier.weight(1f).fillMaxSize().clickable(onClick = actions.editAddress))
+                        if (!isStart) ShieldButton(state.blockedBadge, enabled = true, active = vm.settings.collectAsState().value.adBlocking, onClick = actions.openShield)
                         TabCountButton(tabCount, onClick = actions.openTabs, onLongClick = { vm.newTab(tab.isPrivate) })
                     }
                     LoadingLine(state, Modifier.align(Alignment.BottomCenter).padding(horizontal = 22.dp))
@@ -270,6 +273,7 @@ private fun BottomBar(vm: BrowserViewModel, tab: BrowserTab, state: PageState, i
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ChromeButton(AuraIcons.PageMenu, "Page menu", size = 40.dp, iconSize = 20.dp, onClick = actions.openMenu)
                         AddressLabel(state, isStart, tab.isPrivate, Modifier.weight(1f).height(44.dp).clickable(onClick = actions.editAddress))
+                        if (!isStart) ShieldButton(state.blockedBadge, enabled = true, active = vm.settings.collectAsState().value.adBlocking, onClick = actions.openShield)
                         ChromeButton(if (state.loading) AuraIcons.Close else AuraIcons.Reload, if (state.loading) "Stop" else "Reload", size = 40.dp, iconSize = 19.dp, tint = Aura.colors.text, enabled = !isStart) {
                             if (state.loading) tab.session.stop() else tab.session.reload()
                         }
@@ -312,6 +316,7 @@ private fun TopBar(vm: BrowserViewModel, tab: BrowserTab, state: PageState, isSt
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         ChromeButton(AuraIcons.PageMenu, "Page menu", size = 40.dp, iconSize = 20.dp, onClick = actions.openMenu)
                         AddressLabel(state, isStart, tab.isPrivate, Modifier.weight(1f).height(44.dp).clickable(onClick = actions.editAddress))
+                        if (!isStart) ShieldButton(state.blockedBadge, enabled = true, active = vm.settings.collectAsState().value.adBlocking, onClick = actions.openShield)
                         ChromeButton(if (state.loading) AuraIcons.Close else AuraIcons.Reload, if (state.loading) "Stop" else "Reload", size = 40.dp, iconSize = 19.dp, tint = Aura.colors.text, enabled = !isStart) {
                             if (state.loading) tab.session.stop() else tab.session.reload()
                         }

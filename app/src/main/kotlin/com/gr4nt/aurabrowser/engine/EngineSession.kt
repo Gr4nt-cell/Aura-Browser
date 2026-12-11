@@ -16,6 +16,12 @@ interface Engine {
 
     fun applySettings(settings: EngineSettings)
 
+    /** Ad/tracker blocker (uBlock Origin for Gecko). */
+    val blocker: ContentBlocker
+
+    /** Decides about pop-ups, tab-unders and redirects. Set by the browser. */
+    var popupGate: PopupGate
+
     /** Draws [session] in the UI. [bottomInsetPx] is the height of any bar that floats over the page bottom. */
     @Composable
     fun View(session: EngineSession, modifier: Modifier, bottomInsetPx: Int, liveBackdrop: Boolean)
@@ -29,7 +35,45 @@ data class EngineSettings(
     val darkPages: DarkPages = DarkPages.System,
     val httpsOnly: Boolean = false,
     val javaScript: Boolean = true,
+    val cookies: CookiePolicy = CookiePolicy.IsolateThirdParty,
+    /** Strict tracking protection, including known fingerprinting and cryptomining scripts. */
+    val strictTracking: Boolean = true,
 )
+
+enum class CookiePolicy { AllowAll, IsolateThirdParty, BlockThirdParty }
+
+/** Called by the engine before opening windows or following script navigations. */
+interface PopupGate {
+    /** window.open() without a user gesture. Return true to let it through. */
+    fun popupWithoutGesture(session: EngineSession, openerUrl: String, targetUrl: String?): Boolean = true
+
+    /** A new window the page opened with a user gesture. */
+    fun newWindow(session: EngineSession, openerUrl: String, targetUrl: String): Boolean = true
+
+    /** A top-level navigation that the user did not type. */
+    fun navigation(session: EngineSession, targetUrl: String, hasUserGesture: Boolean, isRedirect: Boolean, msSinceOpenedWindow: Long?): Boolean = true
+
+    object AllowAll : PopupGate
+}
+
+/** The bundled content blocker. Its own panel (per-site switch, element picker, lists) is a web page. */
+interface ContentBlocker {
+    /** Panels the blocker wants shown (its popup). Each is a session to display in a sheet. */
+    val panels: kotlinx.coroutines.flow.SharedFlow<EngineSession>
+
+    /** Pages the blocker wants opened in a tab (dashboard, logger). */
+    val tabRequests: kotlinx.coroutines.flow.SharedFlow<TabRequest>
+
+    val installed: StateFlow<Boolean>
+
+    fun openPanel(forSession: EngineSession)
+    fun setEnabled(enabled: Boolean)
+
+    /** URL of one of the blocker's own pages, e.g. "1p-filters.html" for custom filters. */
+    fun dashboardUrl(page: String): String?
+}
+
+data class TabRequest(val session: EngineSession?, val url: String?)
 
 enum class DarkPages { System, Light, Dark }
 
@@ -44,6 +88,8 @@ data class PageState(
     val desktopMode: Boolean = false,
     val fullscreen: Boolean = false,
     val findResult: FindResult? = null,
+    /** Count shown on the shield icon (uBlock Origin's badge for this page). */
+    val blockedBadge: String = "",
 )
 
 data class FindResult(val current: Int, val total: Int)
@@ -80,4 +126,9 @@ sealed interface EngineEvent {
     data object Crashed : EngineEvent
     /** A tracker or ad request was stopped on this page. */
     data object Blocked : EngineEvent
+    /** [count] more ads/trackers were blocked by the content blocker on this page. */
+    data class BlockerCount(val count: Int) : EngineEvent
+    data class PopupBlocked(val targetUrl: String?, val openerUrl: String, val kind: Kind) : EngineEvent {
+        enum class Kind { Popup, Redirect, TabUnder, Notifications }
+    }
 }

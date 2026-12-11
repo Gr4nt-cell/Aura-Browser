@@ -8,7 +8,11 @@ import org.mozilla.geckoview.GeckoSession.PromptDelegate
 import org.mozilla.geckoview.GeckoSession.PromptDelegate.PromptResponse
 
 /** Turns GeckoView's prompts into engine-neutral [PromptRequest]s. */
-internal class GeckoPrompts(private val post: (PromptRequest) -> Unit) : PromptDelegate {
+internal class GeckoPrompts(
+    private val post: (PromptRequest) -> Unit,
+    /** Returns true if a window opened without a user gesture may open. */
+    private val allowPopup: (targetUri: String?) -> Boolean,
+) : PromptDelegate {
 
     override fun onAlertPrompt(session: GeckoSession, prompt: PromptDelegate.AlertPrompt): GeckoResult<PromptResponse> {
         val result = GeckoResult<PromptResponse>()
@@ -119,8 +123,8 @@ internal class GeckoPrompts(private val post: (PromptRequest) -> Unit) : PromptD
     }
 
     override fun onPopupPrompt(session: GeckoSession, prompt: PromptDelegate.PopupPrompt): GeckoResult<PromptResponse> {
-        // Gecko's own blocker only asks about windows opened without a user gesture.
-        // Phase 2 replaces this with the "Pop-up blocked" pill; until then they stay blocked.
-        return GeckoResult.fromValue(prompt.confirm(AllowOrDeny.DENY))
+        // Gecko only asks about windows opened without a user gesture.
+        val ok = allowPopup(prompt.targetUri)
+        return GeckoResult.fromValue(prompt.confirm(if (ok) AllowOrDeny.ALLOW else AllowOrDeny.DENY))
     }
 }

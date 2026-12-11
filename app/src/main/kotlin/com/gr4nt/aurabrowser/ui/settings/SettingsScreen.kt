@@ -39,6 +39,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.gr4nt.aurabrowser.BuildConfig
 import com.gr4nt.aurabrowser.browser.BrowserViewModel
+import com.gr4nt.aurabrowser.data.settings.CookieMode
 import com.gr4nt.aurabrowser.data.settings.SearchEngine
 import com.gr4nt.aurabrowser.data.settings.TabBarLayout
 import com.gr4nt.aurabrowser.data.settings.ThemeMode
@@ -102,9 +103,26 @@ fun SettingsScreen(vm: BrowserViewModel, onClose: () -> Unit) {
                         }
                     }
                 }
+                Group("Shields") {
+                    ToggleRow("Block ads and trackers", s.adBlocking) { v -> vm.updateSettings { it.copy(adBlocking = v) } }
+                    Note("uBlock Origin with EasyList, EasyPrivacy, AdGuard, Peter Lowe's list and cookie-banner and annoyance lists. Lists update automatically.")
+                    ToggleRow("Block pop-ups and redirects", s.blockPopups) { v -> vm.updateSettings { it.copy(blockPopups = v) } }
+                    if (s.popupAllowList.isNotEmpty()) {
+                        LinkRow("Pop-ups allowed on ${s.popupAllowList.size} site${if (s.popupAllowList.size == 1) "" else "s"}", "Clear") { vm.clearPopupAllowList() }
+                    }
+                    LinkRow("Filter lists", "Open") { onClose(); vm.openBlockerPage("dashboard.html#3p-filters.html") }
+                    LinkRow("My filters", "Edit") { onClose(); vm.openBlockerPage("dashboard.html#1p-filters.html") }
+                    LinkRow("Allowed sites", "Edit") { onClose(); vm.openBlockerPage("dashboard.html#whitelist.html") }
+                }
                 Group("Privacy & Security") {
                     ToggleRow("HTTPS-only mode", s.httpsOnly) { v -> vm.updateSettings { it.copy(httpsOnly = v) } }
-                    Text("Ad blocking, pop-up blocking and fingerprinting protection arrive in the next update.", style = MaterialTheme.typography.bodySmall, color = c.tertiaryText)
+                    ToggleRow("Strict tracking protection", s.strictTracking) { v -> vm.updateSettings { it.copy(strictTracking = v) } }
+                    Note("Blocks known fingerprinting, cryptomining and social tracking scripts, strips tracking parameters from links and clears tracker cookies.")
+                    Spacer(Modifier.height(12.dp))
+                    Text("Cross-site cookies", style = MaterialTheme.typography.bodyMedium, color = c.secondaryText)
+                    Spacer(Modifier.height(8.dp))
+                    SegmentedControl(listOf("Allow", "Isolate", "Block"), s.cookies.ordinal, { i -> vm.updateSettings { it.copy(cookies = CookieMode.entries[i]) } }, Modifier.fillMaxWidth())
+                    Note("Isolate keeps each site's third-party cookies in their own jar, so logins keep working but cross-site tracking doesn't.")
                 }
                 Group("Websites") {
                     ToggleRow("Desktop sites on large screens", s.desktopOnLargeScreens) { v -> vm.updateSettings { it.copy(desktopOnLargeScreens = v) } }
@@ -121,6 +139,20 @@ private fun Group(title: String, content: @Composable () -> Unit) {
     Column {
         Text(title.uppercase(), style = MaterialTheme.typography.labelSmall, color = c.secondaryText, modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface).padding(16.dp)) { content() }
+    }
+}
+
+@Composable
+private fun Note(text: String) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = Aura.colors.tertiaryText, modifier = Modifier.padding(bottom = 6.dp))
+}
+
+@Composable
+private fun LinkRow(title: String, action: String, onClick: () -> Unit) {
+    val c = Aura.colors
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.bodyLarge, color = c.text, modifier = Modifier.weight(1f))
+        Text(action, style = MaterialTheme.typography.labelLarge, color = c.accent)
     }
 }
 

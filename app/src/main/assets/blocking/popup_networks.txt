@@ -1,0 +1,41 @@
+# Pop-under, tab-under and forced-redirect ad networks. Navigations into these without a user
+# tap (or via a redirect) and new windows pointing at them are blocked by Aura's pop-up blocker.
+# uBlock Origin's lists block most of their scripts as well; this list catches what slips through.
+popads.net
+popcash.net
+propellerads.com
+propellerclick.com
+onclickads.net
+onclickperformance.com
+onclckmn.com
+adsterra.com
+adsterratech.com
+hilltopads.net
+hilltopads.com
+exoclick.com
+exosrv.com
+juicyads.com
+trafficjunky.com
+trafficjunky.net
+trafficstars.com
+tsyndicate.com
+clickadu.com
+clickaine.com
+adcash.com
+admaven.com
+ad-maven.com
+galaksion.com
+monetag.com
+bidvertiser.com
+zeropark.com
+rollerads.com
+evadav.com
+popmyads.com
+popunder.net
+adxpansion.com
+trafficfactory.biz
+plugrush.com
+realsrv.com
+richpush.co
+pushground.com
+megapu.sh

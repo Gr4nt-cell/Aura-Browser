@@ -7,7 +7,10 @@ import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.PermissionDelegate
 
-internal class GeckoPermissions(private val post: (PromptRequest) -> Unit) : PermissionDelegate {
+internal class GeckoPermissions(
+    private val post: (PromptRequest) -> Unit,
+    private val onNotificationsBlocked: (origin: String) -> Unit,
+) : PermissionDelegate {
 
     override fun onAndroidPermissionsRequest(session: GeckoSession, permissions: Array<out String>?, callback: PermissionDelegate.Callback) {
         if (permissions.isNullOrEmpty()) {
@@ -20,8 +23,11 @@ internal class GeckoPermissions(private val post: (PromptRequest) -> Unit) : Per
     override fun onContentPermissionRequest(session: GeckoSession, perm: PermissionDelegate.ContentPermission): GeckoResult<Int> {
         val kind = when (perm.permission) {
             PermissionDelegate.PERMISSION_GEOLOCATION -> Kind.Location
-            // Notification prompts are mostly spam. Phase 2 adds a per-site switch; deny for now.
-            PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> return GeckoResult.fromValue(PermissionDelegate.ContentPermission.VALUE_DENY)
+            // Notification prompts are almost always spam: refuse silently and show a small note.
+            PermissionDelegate.PERMISSION_DESKTOP_NOTIFICATION -> {
+                onNotificationsBlocked(hostOf(perm.uri))
+                return GeckoResult.fromValue(PermissionDelegate.ContentPermission.VALUE_DENY)
+            }
             PermissionDelegate.PERMISSION_PERSISTENT_STORAGE -> Kind.Storage
             PermissionDelegate.PERMISSION_AUTOPLAY_INAUDIBLE -> return GeckoResult.fromValue(PermissionDelegate.ContentPermission.VALUE_ALLOW)
             PermissionDelegate.PERMISSION_AUTOPLAY_AUDIBLE -> return GeckoResult.fromValue(PermissionDelegate.ContentPermission.VALUE_DENY)

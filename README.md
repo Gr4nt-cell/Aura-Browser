@@ -13,8 +13,8 @@ The rewrite is built in phases. Each phase is pushed to `rewrite/3.0` and CI bui
 | Phase | Scope | State |
 |---|---|---|
 | 1 | GeckoView engine behind `EngineSession`, phone UI shell (3 tab-bar layouts, glass bars, tab overview with groups and private tabs, start page, page menu, uploads with camera/files/photo picker, settings) | built |
-| 2 | Bundled uBlock Origin, pop-up blocker, shields, element picker, HTTPS-only, cookie and fingerprinting protection | next |
-| 3 | Multi-connection download manager | |
+| 2 | Bundled uBlock Origin, pop-up blocker, shields, element picker, HTTPS-only, cookie and fingerprinting protection | built |
+| 3 | Multi-connection download manager | next |
 | 4 | Media detection and HLS/DASH saving (never DRM-protected streams) | |
 | 5 | Tablet, foldable and desktop (macOS-style) layout | |
 | 6 | Polish, remaining features, UI tests, performance | |
@@ -24,6 +24,11 @@ The rewrite is built in phases. Each phase is pushed to `rewrite/3.0` and CI bui
 Kotlin, Jetpack Compose (custom UI, Material 3 only for basics), GeckoView, Hilt, Room, DataStore,
 Coroutines/Flow, OkHttp, Haze (backdrop blur). Typeface: Inter (SIL Open Font License, see
 `licenses/`). Icons are original vector drawings in `ui/icons/AuraIcons.kt`.
+
+Content blocking uses [uBlock Origin](https://github.com/gorhill/uBlock) (GPL-3.0), downloaded from
+its official release at build time by the `prepareUblock` Gradle task (pinned version and SHA-256).
+The only change made to it is turning on extra filter lists in `assets/assets.json`; its source is
+at the link above. Pop-up and redirect rules live in `blocking/PopupRules.kt`.
 
 The engine is only reached through `engine/EngineSession.kt`, so it can be swapped for Android
 WebView later.

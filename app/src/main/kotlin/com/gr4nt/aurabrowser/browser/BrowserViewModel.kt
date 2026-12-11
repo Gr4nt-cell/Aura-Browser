@@ -12,6 +12,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gr4nt.aurabrowser.blocking.PopupRules
 import com.gr4nt.aurabrowser.data.UrlInput
 import com.gr4nt.aurabrowser.data.db.AuraDatabase
 import com.gr4nt.aurabrowser.data.db.Bookmark
@@ -20,10 +21,14 @@ import com.gr4nt.aurabrowser.data.db.ReadingItem
 import com.gr4nt.aurabrowser.data.db.TabGroupRecord
 import com.gr4nt.aurabrowser.data.db.TabRecord
 import com.gr4nt.aurabrowser.data.settings.AuraSettings
+import com.gr4nt.aurabrowser.data.settings.CookieMode
 import com.gr4nt.aurabrowser.data.settings.SettingsRepository
+import com.gr4nt.aurabrowser.engine.CookiePolicy
 import com.gr4nt.aurabrowser.engine.DarkPages
 import com.gr4nt.aurabrowser.engine.Engine
 import com.gr4nt.aurabrowser.engine.EngineEvent
+import com.gr4nt.aurabrowser.engine.EngineSession
+import com.gr4nt.aurabrowser.engine.PopupGate
 import com.gr4nt.aurabrowser.engine.EngineSettings
 import com.gr4nt.aurabrowser.engine.PromptRequest
 import com.gr4nt.aurabrowser.data.settings.ThemeMode
@@ -50,6 +55,9 @@ sealed interface UiEvent {
     data class Share(val title: String?, val text: String) : UiEvent
     data class Toast(val message: String) : UiEvent
 }
+
+/** The "Pop-up blocked" pill. */
+data class BlockedPopup(val tabId: String, val event: EngineEvent.PopupBlocked, val seq: Long)
 
 /** Scroll position of the selected page, used to shrink the bars. */
 data class ScrollSignal(val dy: Int, val y: Int, val seq: Long)
@@ -85,6 +93,20 @@ class BrowserViewModel @Inject constructor(
     var totalBlocked by mutableStateOf(0L)
         private set
 
+    /** Latest blocked pop-up/redirect/notification, shown as a pill until answered or timed out. */
+    var blockedPopup by mutableStateOf<BlockedPopup?>(null)
+        private set
+    private var popupSeq = 0L
+    private var popupPillJob: Job? = null
+
+    /** A blocker panel (uBlock Origin's popup) to show in a sheet. */
+    var shieldPanel by mutableStateOf<EngineSession?>(null)
+        private set
+
+    private val popupRules: PopupRules = PopupRules(
+        runCatching { context.assets.open("blocking/popup_networks.txt").bufferedReader().readLines() }.getOrDefault(emptyList()),
+    )
+
     val favorites = db.bookmarks().favorites().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val bookmarks = db.bookmarks().all().stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
     val frequent = db.history().frequent(8).stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
@@ -99,6 +121,34 @@ class BrowserViewModel @Inject constructor(
 
     init {
         totalBlocked = prefs.getLong("blocked_total", 0L)
+        engine.popupGate = gate
+        viewModelScope.launch { engine.blocker.panels.collect { shieldPanel = it } }
+        viewModelScope.launch {
+            engine.blocker.tabRequests.collect { r ->
+                val cur = selected
+                if (r.session != null) {
+                    val tab = BrowserTab(UUID.randomUUID().toString(), r.session, cur?.groupId, null, "", parentId = cur?.id)
+                    attach(tab)
+                    tabs += tab
+                    shieldPanel?.close()
+                    shieldPanel = null
+                    select(tab.id)
+                } else if (r.url != null) {
+                    shieldPanel?.close()
+                    shieldPanel = null
+                    openInNewTab(r.url, background = false)
+                }
+            }
+        }
+        viewModelScope.launch {
+            var lastAdBlocking: Boolean? = null
+            settings.collect { s ->
+                if (s.adBlocking != lastAdBlocking) {
+                    if (lastAdBlocking != null || !s.adBlocking) engine.blocker.setEnabled(s.adBlocking)
+                    lastAdBlocking = s.adBlocking
+                }
+            }
+        }
         viewModelScope.launch {
             settings.collect { s -> engine.applySettings(s.toEngineSettings()) }
         }
@@ -113,7 +163,102 @@ class BrowserViewModel @Inject constructor(
             ThemeMode.Dark -> DarkPages.Dark
         },
         httpsOnly = httpsOnly,
+        cookies = when (cookies) {
+            CookieMode.AllowAll -> CookiePolicy.AllowAll
+            CookieMode.IsolateThirdParty -> CookiePolicy.IsolateThirdParty
+            CookieMode.BlockThirdParty -> CookiePolicy.BlockThirdParty
+        },
+        strictTracking = strictTracking,
     )
+
+    // ---- Pop-ups and shields ----------------------------------------------------------------
+
+    private val gate = object : PopupGate {
+        override fun popupWithoutGesture(session: EngineSession, openerUrl: String, targetUrl: String?): Boolean {
+            val s = settings.value
+            return popupRules.popupWithoutGesture(s.blockPopups, openerUrl, s.popupAllowList) == PopupRules.Verdict.Allow
+        }
+
+        override fun newWindow(session: EngineSession, openerUrl: String, targetUrl: String): Boolean {
+            val s = settings.value
+            return popupRules.newWindow(s.blockPopups, openerUrl, targetUrl, s.popupAllowList) == PopupRules.Verdict.Allow
+        }
+
+        override fun navigation(session: EngineSession, targetUrl: String, hasUserGesture: Boolean, isRedirect: Boolean, msSinceOpenedWindow: Long?): Boolean {
+            val s = settings.value
+            val current = session.state.value.url
+            if (PopupRules.siteOf(PopupRules.hostOf(current)) in s.popupAllowList) return true
+            val nav = PopupRules.Navigation(targetUrl, current, hasUserGesture, isRedirect, isDirect = false, msSinceOpenedWindow = msSinceOpenedWindow)
+            return popupRules.navigation(s.blockPopups, nav) == PopupRules.Verdict.Allow
+        }
+    }
+
+    private fun showBlockedPopup(tab: BrowserTab, e: EngineEvent.PopupBlocked) {
+        if (tab.id != selectedId) return
+        val pill = BlockedPopup(tab.id, e, ++popupSeq)
+        blockedPopup = pill
+        popupPillJob?.cancel()
+        popupPillJob = viewModelScope.launch {
+            delay(8_000)
+            if (blockedPopup?.seq == pill.seq) blockedPopup = null
+        }
+    }
+
+    fun dismissBlockedPopup() {
+        blockedPopup = null
+    }
+
+    /** Opens what was blocked, this time only. */
+    fun allowPopupOnce() {
+        val p = blockedPopup ?: return
+        blockedPopup = null
+        val target = p.event.targetUrl ?: return
+        when (p.event.kind) {
+            EngineEvent.PopupBlocked.Kind.Popup -> openInNewTab(target, background = false)
+            EngineEvent.PopupBlocked.Kind.Redirect, EngineEvent.PopupBlocked.Kind.TabUnder ->
+                tabs.firstOrNull { it.id == p.tabId }?.session?.load(target)
+            EngineEvent.PopupBlocked.Kind.Notifications -> Unit
+        }
+    }
+
+    /** Adds the opener's site to the pop-up allow list, then opens what was blocked. */
+    fun alwaysAllowPopups() {
+        val p = blockedPopup ?: return
+        val site = PopupRules.siteOf(PopupRules.hostOf(p.event.openerUrl)) ?: return
+        updateSettings { it.copy(popupAllowList = it.popupAllowList + site) }
+        if (p.event.kind == EngineEvent.PopupBlocked.Kind.Notifications) {
+            blockedPopup = null
+            toast("Notifications stay off for $site. Pop-ups are now allowed.")
+        } else {
+            allowPopupOnce()
+        }
+    }
+
+    fun clearPopupAllowList() = updateSettings { it.copy(popupAllowList = emptySet()) }
+
+    fun openShieldPanel() {
+        val tab = selected ?: return
+        if (tab.isStartPage()) {
+            toast("Open a page to see what was blocked on it")
+            return
+        }
+        if (!settings.value.adBlocking) {
+            toast("Ad blocking is off. Turn it on in Settings > Shields.")
+            return
+        }
+        engine.blocker.openPanel(tab.session)
+    }
+
+    fun closeShieldPanel() {
+        shieldPanel?.close()
+        shieldPanel = null
+    }
+
+    /** Opens one of the blocker's own pages (filter lists, my filters) in a tab. */
+    fun openBlockerPage(page: String) {
+        val url = engine.blocker.dashboardUrl(page)
+        if (url == null) toast("The blocker is still starting. Try again in a moment.") else openInNewTab(url, background = false)
+    }
 
     // ---- Tabs -------------------------------------------------------------------------------
 
@@ -420,12 +565,20 @@ class BrowserViewModel @Inject constructor(
                 scheduleSave()
             }
             EngineEvent.Crashed -> _events.tryEmit(UiEvent.Toast("The page stopped working and was reloaded"))
-            EngineEvent.Blocked -> {
-                tab.blockedCount++
-                totalBlocked++
-                if (totalBlocked % 10 == 0L) prefs.edit().putLong("blocked_total", totalBlocked).apply()
+            EngineEvent.Blocked -> countBlocked(tab, 1)
+            is EngineEvent.BlockerCount -> countBlocked(tab, e.count)
+            is EngineEvent.PopupBlocked -> {
+                countBlocked(tab, 1)
+                showBlockedPopup(tab, e)
             }
         }
+    }
+
+    private fun countBlocked(tab: BrowserTab, n: Int) {
+        val before = totalBlocked
+        tab.blockedCount += n
+        totalBlocked += n
+        if (totalBlocked / 10 != before / 10) prefs.edit().putLong("blocked_total", totalBlocked).apply()
     }
 
     fun answered(request: PromptRequest) {
@@ -483,6 +636,7 @@ class BrowserViewModel @Inject constructor(
 
     override fun onCleared() {
         tabs.forEach { it.session.close() }
+        shieldPanel?.close()
         super.onCleared()
     }
 }
