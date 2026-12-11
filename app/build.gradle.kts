@@ -141,7 +141,8 @@ android {
     // The AAB lets Google Play do the same split automatically.
     splits {
         abi {
-            isEnable = true
+            // Off for the AAB build (-PnoAbiSplits): AGP can't shrink resources for both at once.
+            isEnable = !project.hasProperty("noAbiSplits")
             reset()
             include("arm64-v8a", "armeabi-v7a", "x86_64")
             isUniversalApk = false
