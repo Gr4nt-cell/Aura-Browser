@@ -212,23 +212,27 @@ class WebEngineSession(
             return true
         }
 
-        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+        override fun onPageStarted(view: WebView, url0: String, favicon: Bitmap?) {
+            // A blank page (a new window before it navigates) shows Aura's start page instead.
+            val url = shown(url0)
             setPage(url)
             blocked.clear()
             blockedTotal = 0
             mediaSeen.clear()
-            emit(EngineEvent.PageStarted(url))
-            _state.update { it.copy(url = url, loading = true, progress = 5, secure = url.startsWith("https:"), blockedBadge = "", findResult = null) }
+            if (url.isNotEmpty()) emit(EngineEvent.PageStarted(url))
+            _state.update { it.copy(url = url, loading = url.isNotEmpty(), progress = 5, secure = url.startsWith("https:"), blockedBadge = "", findResult = null) }
             if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) view.evaluateJavascript(engine.pageScript, null)
         }
 
-        override fun onPageFinished(view: WebView, url: String) {
+        override fun onPageFinished(view: WebView, url0: String) {
+            val url = shown(url0)
             _state.update { it.copy(loading = false, progress = 100, canGoBack = view.canGoBack(), canGoForward = view.canGoForward()) }
             val s = _state.value
             if (!isPrivate && url.startsWith("http")) emit(EngineEvent.PageLoaded(s.url, view.title.orEmpty().ifBlank { s.title }))
         }
 
-        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+        override fun doUpdateVisitedHistory(view: WebView, url0: String, isReload: Boolean) {
+            val url = shown(url0)
             if (url.substringBefore('#') != pageUrl.substringBefore('#')) setPage(url)
             _state.update { it.copy(url = url, canGoBack = view.canGoBack(), canGoForward = view.canGoForward()) }
         }
@@ -500,6 +504,8 @@ class WebEngineSession(
     override fun blockedHosts(): Map<String, Int> = HashMap(blocked)
 
     // ---- Helpers ----------------------------------------------------------------------------
+
+    private fun shown(url: String): String = if (url == "about:blank" || url.startsWith("about:blank#")) "" else url
 
     private fun setPage(url: String) {
         val host = Uri.parse(url).host?.lowercase().orEmpty()
