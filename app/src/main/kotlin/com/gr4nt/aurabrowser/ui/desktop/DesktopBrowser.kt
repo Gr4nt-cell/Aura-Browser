@@ -85,7 +85,7 @@ fun DesktopBrowser(vm: BrowserViewModel, tab: BrowserTab, blur: Boolean, actions
     val backdrop = rememberHazeState(blurEnabled = blur)
     val c = Aura.colors
 
-    CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+    CompositionLocalProvider(LocalGlassBackdrop provides if (isStart) backdrop else null) {
         Row(Modifier.fillMaxSize().background(c.background).testTag("desktop_browser")) {
             AnimatedVisibility(
                 vm.sidebarOpen && chromeVisible,
@@ -116,7 +116,7 @@ fun DesktopBrowser(vm: BrowserViewModel, tab: BrowserTab, blur: Boolean, actions
                     Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                        .hazeSource(backdrop)
+                        .then(if (isStart) Modifier.hazeSource(backdrop) else Modifier) // a live WebView in the blur layer flickers
                         .then(if (state.fullscreen) Modifier else Modifier.windowInsetsPadding(WindowInsets.navigationBars)),
                 ) {
                     if (isStart) {

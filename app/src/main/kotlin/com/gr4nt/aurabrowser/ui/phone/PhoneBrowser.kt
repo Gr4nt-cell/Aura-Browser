@@ -107,10 +107,12 @@ fun PhoneBrowser(vm: BrowserViewModel, tab: BrowserTab, layout: TabBarLayout, bl
     val bottomInsetPx = with(density) { bottomChrome.roundToPx() }
 
     val backdrop = rememberHazeState(blurEnabled = blur)
-    CompositionLocalProvider(LocalGlassBackdrop provides backdrop) {
+    // Only the start page feeds the glass blur. Recording a live WebView into the blur's layer
+    // made pages flicker (parts of the page went blank for a frame), so over web pages the bars
+    // use the near-opaque glass tint instead.
+    CompositionLocalProvider(LocalGlassBackdrop provides if (isStart) backdrop else null) {
         Box(Modifier.fillMaxSize().background(Aura.colors.background).testTag("phone_browser_${layout.name.lowercase()}")) {
-            // Page (or start page), the source the glass blurs.
-            Box(Modifier.fillMaxSize().hazeSource(backdrop)) {
+            Box(Modifier.fillMaxSize().then(if (isStart) Modifier.hazeSource(backdrop) else Modifier)) {
                 if (isStart) {
                     StartPage(vm, tab, topPadding = if (layout == TabBarLayout.Top) 64.dp else 0.dp, bottomPadding = bottomChrome)
                 } else {
@@ -127,7 +129,7 @@ fun PhoneBrowser(vm: BrowserViewModel, tab: BrowserTab, layout: TabBarLayout, bl
                             .then(if (state.fullscreen) Modifier else Modifier.windowInsetsPadding(WindowInsets.statusBars))
                             .padding(top = topPad),
                         bottomInsetPx = if (layout == TabBarLayout.Top) 0 else bottomInsetPx,
-                        liveBackdrop = blur,
+                        liveBackdrop = false,
                     )
                 }
             }

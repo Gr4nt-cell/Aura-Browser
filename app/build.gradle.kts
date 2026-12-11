@@ -87,8 +87,8 @@ android {
         minSdk = 26
         targetSdk = 36
         // 2.8 was versionCode 13. 3.x starts at 300 so it installs over every 2.x build.
-        versionCode = 302
-        versionName = "3.0.0-webview.1"
+        versionCode = 303
+        versionName = "3.0.0-webview.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

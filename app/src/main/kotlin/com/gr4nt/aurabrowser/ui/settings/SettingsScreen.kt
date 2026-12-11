@@ -103,7 +103,7 @@ fun SettingsScreen(vm: BrowserViewModel, onClose: () -> Unit) {
                     }
                     Text("The rainbow swatch follows your wallpaper colours.", style = MaterialTheme.typography.bodySmall, color = c.tertiaryText, modifier = Modifier.padding(top = 6.dp))
                     Spacer(Modifier.height(6.dp))
-                    ToggleRow("Glass blur over web pages", s.glassBlurOverPages) { v -> vm.updateSettings { it.copy(glassBlurOverPages = v) } }
+                    ToggleRow("Glass blur on the start page", s.glassBlurOverPages) { v -> vm.updateSettings { it.copy(glassBlurOverPages = v) } }
                     ToggleRow("Haptics", s.haptics) { v -> vm.updateSettings { it.copy(haptics = v) } }
                 }
                 Group("Search") {
