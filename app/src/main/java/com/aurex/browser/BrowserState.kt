@@ -5803,8 +5803,7 @@ class BrowserState(private val act: Activity) {
 
     fun openPlayer(ctx: android.content.Context, tab: Tab, url: String, accent: Int?, audio: String?) {
         claimMediaFocus(tab)
-        val w = tab.web
-        if (w == null || inlinePlayer) { launchPlayer(ctx, tab, url, accent, audio); return }
+        val w = tab.web ?: return
         val wasPlaying = tab.videoPlaying || (w as? AurexWebView)?.isMediaPlaying == true
         allowMediaResume()
         (w as? AurexWebView)?.armBackgroundTransition(2_500L, forcePlaying = wasPlaying)
@@ -5832,7 +5831,9 @@ class BrowserState(private val act: Activity) {
                 inlineVideoReady = true
                 inlinePlayer = true
                 snapshotInlineBrowserWatch(tab, fromPlayerOpen = true)
-            } else launchPlayer(ctx, tab, url, accent, audio)
+            } else {
+                notify("This video can't be opened in the built-in player")
+            }
         }
     }
 
@@ -6411,8 +6412,8 @@ private val DEFAULT_VIDEO_POSTER: Bitmap by lazy { Bitmap.createBitmap(16, 16, B
                 st.pauseOtherMediaTabs(-1)
                 st.mediaTab = null
                 if (dismissCard) {
-                    MediaNotif.stop()
-                    BrowserMediaService.live?.dismissNow()
+                    /* MediaNotif removed */
+                    /* BrowserMediaService removed */
                 }
             }
             if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) run()
@@ -7598,7 +7599,7 @@ private val DEFAULT_VIDEO_POSTER: Bitmap by lazy { Bitmap.createBitmap(16, 16, B
             }
         }
         if (!enabled) {
-            BrowserMediaService.live?.dismissNow()
+            /* BrowserMediaService removed */
         }
         syncTabActivity()
     }
@@ -7627,7 +7628,7 @@ private val DEFAULT_VIDEO_POSTER: Bitmap by lazy { Bitmap.createBitmap(16, 16, B
             miniPipPlaying = false
             miniPipBuffering = false
         }
-        BrowserMediaService.live?.dismissNow()
+        /* BrowserMediaService removed */
     }
 
     fun syncTabActivity() {
@@ -7667,7 +7668,7 @@ private val DEFAULT_VIDEO_POSTER: Bitmap by lazy { Bitmap.createBitmap(16, 16, B
                 miniPipPlaying = false
                 miniPipBuffering = false
             }
-            BrowserMediaService.live?.dismissNow()
+            /* BrowserMediaService removed */
         }
         tabs.forEach { t ->
             val w = t.web ?: return@forEach
@@ -8511,7 +8512,7 @@ private val DEFAULT_VIDEO_POSTER: Bitmap by lazy { Bitmap.createBitmap(16, 16, B
             val aw = fromTab.web as? AurexWebView
             if (fromTab.videoPlaying || fromTab.audioPlaying || aw?.backgroundMediaActive == true || aw?.isMediaPlaying == true) {
                 pauseTabMedia(fromTab)
-                if (mediaTab === fromTab) BrowserMediaService.live?.dismissNow()
+                if (mediaTab === fromTab) /* BrowserMediaService removed */
             }
         }
     }
@@ -14196,11 +14197,10 @@ private val DEFAULT_VIDEO_POSTER: Bitmap by lazy { Bitmap.createBitmap(16, 16, B
         pauseOtherMediaTabs(target.id)
         runCatching {
             mediaTab = target
-            MediaNotif.start(act.applicationContext) { mediaWeb() }
+            /* MediaNotif removed */
             val intent = mediaIntent(target, true)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                intent.putExtra(BrowserMediaService.EXTRA_EXPECT_FGS, true)
-                act.startForegroundService(intent)
+/* media service removed */
             } else {
                 act.startService(intent)
             }

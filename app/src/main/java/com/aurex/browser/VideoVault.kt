@@ -452,10 +452,8 @@ internal object VideoVault {
         }
         val uriSet = scrubUris.toSet()
         val pathSet = scrubPaths.toSet()
-        if (LocalVideoPip.active && (LocalVideoPip.url in uriSet || (LocalVideoPip.url.startsWith("file:", true) && Uri.parse(LocalVideoPip.url).path in pathSet))) {
-            mainHandler.post { if (LocalVideoPip.active) LocalVideoPip.close() }
-        }
-        MediaHubStore.scrubHiddenVideos(ctx, uriSet, pathSet)
+
+
         bumpVersion()
     }
 

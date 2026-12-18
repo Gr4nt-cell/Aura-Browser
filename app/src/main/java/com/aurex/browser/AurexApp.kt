@@ -27,7 +27,7 @@ class AurexApp : Application() {
         AppLang.onReady = {
             // notifications are not Compose: redraw them once the language / its translations are ready
             runCatching { DownloadService.update(this, DownloadManager.current?.items?.toList().orEmpty()) }
-            runCatching { BrowserMediaService.live?.refresh() }
+
         }
         Haptics.init(this)
         VideoDl.load(this)
@@ -101,7 +101,7 @@ class AurexApp : Application() {
             GlassBackdrop.trimAll()
             if (aggressive) { StartWallpaper.trim(); StaticDaybreakCache.trim() }
             Favicons.trim(aggressive)
-            MediaHubStore.trimCaches(aggressive)
+    
             VideoVault.trim(aggressive)
             YtDlpEngine.trimCache(aggressive)
             SearchSuggestions.trim(aggressive)
@@ -118,7 +118,7 @@ class AurexApp : Application() {
         StartWallpaper.trim()
         StaticDaybreakCache.trim()
         Favicons.trim(aggressive = true)
-        MediaHubStore.trimCaches(aggressive = true)
+
         VideoVault.trim(aggressive = true)
         YtDlpEngine.trimCache(aggressive = true)
         SearchSuggestions.trim(aggressive = true)

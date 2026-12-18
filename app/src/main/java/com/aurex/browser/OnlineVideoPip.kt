@@ -105,7 +105,7 @@ internal object OnlineVideoPip {
         if (targetTab.incognito) return false
         val aw = targetTab.web as? AurexWebView ?: return false
         appCtx = ctx.applicationContext
-        if (LocalVideoPip.active) LocalVideoPip.close(dismissCard = false)
+
 
         val liveUrl = runCatching { aw.url }.getOrNull()?.takeIf { it.startsWith("http", true) } ?: targetTab.url
         val cleanTitle = VideoPage.clean(targetTab.title).ifBlank {
@@ -357,7 +357,7 @@ internal object OnlineVideoPip {
         stateLockUntilMs = SystemClock.uptimeMillis() + 1_500L
         mainHandler.removeCallbacks(clearExpandingRun)
         mainHandler.postDelayed(clearExpandingRun, 1_500L)
-        // Arm JS + WebView reparent guards BEFORE leaving MediaHubActivity so audio & video never pause!
+        // Arm JS + WebView reparent guards before reparenting so audio & video never pause!
         w.armSeamlessReparent(4_500L)
         w.armBackgroundTransition(5_200L, forcePlaying = wantPlaying)
         runCatching {
@@ -381,7 +381,7 @@ internal object OnlineVideoPip {
         val opts = if (seamlessCut) {
             android.app.ActivityOptions.makeCustomAnimation(ctx, 0, 0).toBundle()
         } else {
-            MediaHubStore.playerOpenAnimBundle(ctx, wantLand)
+null
         }
         runCatching { ctx.startActivity(i, opts) }.onFailure { runCatching { ctx.startActivity(i) } }
     }
@@ -485,6 +485,6 @@ internal object OnlineVideoPip {
         if (st != null && st.inlinePlayer) {
             st.restoreBrowserTabAfterPipClose()
         }
-        MediaHubActivity.dismissOrphanPipIfNeeded()
+
     }
 }

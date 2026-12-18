@@ -33,11 +33,6 @@ class MainActivity : ComponentActivity() {
                 ACTION_PIP_PLAY_PAUSE -> {
                     if (!PipSupport.acceptTap(ACTION_PIP_PLAY_PAUSE)) return
                     Haptics.fireDetached(Hx.TAP)
-                    if (LocalVideoPip.active && !LocalVideoPip.audioOnly) {
-                        LocalVideoPip.togglePlay()
-                        pushPipState(playing = LocalVideoPip.isPlaying)
-                        return
-                    }
                     val wasPlaying = state.tabs.getOrNull(state.current)?.videoPlaying == true
                     aurexWeb()?.togglePlayPauseFromPip()
                     pushPipState(playing = !wasPlaying)
@@ -46,23 +41,10 @@ class MainActivity : ComponentActivity() {
                 ACTION_PIP_AUDIO -> {
                     if (!PipSupport.acceptTap(ACTION_PIP_AUDIO)) return
                     Haptics.fireDetached(Hx.TAP)
-                    if (LocalVideoPip.active && !LocalVideoPip.audioOnly) {
-                        LocalVideoPip.enterAudioOnly()
-                        audioMode = true
-                        moveTaskToBack(true)
-                        return
-                    }
                     enterAudioMode()
                 }
                 ACTION_PIP_NEXT -> {
                     if (!PipSupport.acceptTap(ACTION_PIP_NEXT)) return
-                    if (LocalVideoPip.active && !LocalVideoPip.audioOnly) {
-                        if (!LocalVideoPip.hasNext) return
-                        Haptics.fireDetached(Hx.TAP)
-                        LocalVideoPip.playNext()
-                        pushPipState(playing = true)
-                        return
-                    }
                     if (!PipSupport.hasNextOr(pipHasNext)) return
                     Haptics.fireDetached(Hx.TAP)
                     state.pipTrustUntil = maxOf(state.pipTrustUntil, System.currentTimeMillis() + 6_500L)
@@ -77,11 +59,6 @@ class MainActivity : ComponentActivity() {
                 }
                 ACTION_PIP_NOOP -> Unit
                 ACTION_PIP_CLOSE -> {
-                    if (LocalVideoPip.active) {
-                        LocalVideoPip.close()
-                        moveTaskToBack(true)
-                        return
-                    }
                     stopForPipClose()
                     moveTaskToBack(true)
                 }
@@ -211,7 +188,7 @@ class MainActivity : ComponentActivity() {
         )
         state.pipCommand("pause()")
         state.restoreBrowserTabAfterPipClose()
-        if (!state.backgroundPlay) BrowserMediaService.live?.dismissNow()
+        // standalone media player removed
     }
 
     private var suppressPipToken = 0
@@ -305,47 +282,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Called when Aurex Player (`MediaHubActivity`) opens while MainActivity is in System PiP hosting an online video. */
-    internal fun handoffOnlinePipToMediaHub(): Boolean {
-        if (Build.VERSION.SDK_INT < 26 || !isInPictureInPictureMode || !::state.isInitialized) return false
-        if (LocalVideoPip.active && !LocalVideoPip.audioOnly) return false
-        val curTab = state.tabs.getOrNull(state.current) ?: return false
-        if (curTab.incognito || (!state.inlinePlayer && !curTab.videoPlaying)) return false
-        val dv = window?.decorView
-        val rect = if (dv != null && dv.width > 40 && dv.height > 40) {
-            val loc = IntArray(2)
-            dv.getLocationOnScreen(loc)
-            if (loc[0] != 0 || loc[1] != 0) Rect(loc[0], loc[1], loc[0] + dv.width, loc[1] + dv.height) else null
-        } else null
-        if (!OnlineVideoPip.attach(applicationContext, state, curTab, preservedScreenRect = rect, silent = true)) return false
-        state.pipMode = false
-        state.pipEntering = false
-        state.inlinePlayer = false
-        state.inlineReturnToHub = false
-        runCatching { moveTaskToBack(true) }
-        return true
-    }
-
-    /** Called when Aurex Player (`MediaHubActivity`) opens while MainActivity is in System PiP hosting `LocalVideoPip`. */
-    internal fun handoffLocalPipToMediaHub(): Boolean {
-        if (Build.VERSION.SDK_INT < 26 || !isInPictureInPictureMode) return false
-        if (!LocalVideoPip.active || LocalVideoPip.audioOnly) return false
-        val dv = window?.decorView
-        if (dv != null && dv.width > 40 && dv.height > 40) {
-            val loc = IntArray(2)
-            dv.getLocationOnScreen(loc)
-            if (loc[0] != 0 || loc[1] != 0) {
-                LocalVideoPip.recordScreenBounds(Rect(loc[0], loc[1], loc[0] + dv.width, loc[1] + dv.height))
-            }
-        }
-        LocalVideoPip.markSilentReuse()
-        if (::state.isInitialized) {
-            state.pipMode = false
-            state.pipEntering = false
-        }
-        runCatching { moveTaskToBack(true) }
-        return true
-    }
 
     override fun startActivity(intent: Intent?, options: Bundle?) {
         suppressAutoPipImmediately()
@@ -483,7 +419,7 @@ class MainActivity : ComponentActivity() {
                 val vw        = pipTab?.videoWidth    ?: 0
                 val vh        = pipTab?.videoHeight   ?: 0
                 val inlineOn  = state.inlinePlayer
-                LaunchedEffect(vPlaying, vPaused, vw, vh, state.backgroundPlay, state.autoPip, state.current, state.miniPipTabId, state.miniPipAudioOnly, inlineOn, state.toolbarLocked, LocalVideoPip.active, LocalVideoPip.audioOnly, LocalVideoPip.isPlaying, LocalVideoPip.rectVersion) {
+                LaunchedEffect(vPlaying, vPaused, vw, vh, state.backgroundPlay, state.autoPip, state.current, state.miniPipTabId, state.miniPipAudioOnly, inlineOn, state.toolbarLocked) {
                     updatePipParams()
                     // Auto PiP arms itself once the video has played stably for AUTO_PIP_STABLE_MS
                     // (ads / previews never qualify), so the system flag is refreshed right after.
@@ -938,7 +874,7 @@ class MainActivity : ComponentActivity() {
         val dv = window?.decorView
         return "${cur?.videoPlaying == true}|${a.numerator}/${a.denominator}|$pipMuted|$pipHasNext|${cur != null && autoPipReady(cur)}" +
             "|${state.inlinePlayer}|${dv?.width ?: 0}x${dv?.height ?: 0}" +
-            "|${LocalVideoPip.active}|${LocalVideoPip.audioOnly}|${LocalVideoPip.isPlaying}|${LocalVideoPip.rectVersion}|$suppressPip"
+            "|$suppressPip"
     }
 
     private fun buildPipParams(freshHint: Boolean = false): PictureInPictureParams {
