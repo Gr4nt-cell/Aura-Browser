@@ -5890,13 +5890,7 @@ class BrowserState(private val act: Activity) {
                     pauseMediaService(t)
                 }
             }
-            val backToHub = android.content.Intent(act, MediaHubActivity::class.java).apply {
-                addFlags(
-                    android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
-                        android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                        android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
-                )
-            }
+            // Standalone media hub removed: closing the in-app player stays in the browser.
             val isLandNow = act.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
             val closeEnter = if (isLandNow) R.anim.aurex_player_land_close_enter else R.anim.aurex_player_port_close_enter
             val closeExit = if (isLandNow) R.anim.aurex_player_land_close_exit else R.anim.aurex_player_port_close_exit
@@ -5909,7 +5903,6 @@ class BrowserState(private val act: Activity) {
             } else {
                 android.app.ActivityOptions.makeCustomAnimation(act, closeEnter, closeExit).toBundle()
             }
-            runCatching { act.startActivity(backToHub, opts) }.onFailure { runCatching { act.startActivity(backToHub) } }
             if (!PerfTier.low && android.os.Build.VERSION.SDK_INT < 34) {
                 @Suppress("DEPRECATION")
                 runCatching { act.overridePendingTransition(closeEnter, closeExit) }
@@ -8512,7 +8505,6 @@ private val DEFAULT_VIDEO_POSTER: Bitmap by lazy { Bitmap.createBitmap(16, 16, B
             val aw = fromTab.web as? AurexWebView
             if (fromTab.videoPlaying || fromTab.audioPlaying || aw?.backgroundMediaActive == true || aw?.isMediaPlaying == true) {
                 pauseTabMedia(fromTab)
-                if (mediaTab === fromTab) /* BrowserMediaService removed */
             }
         }
     }

@@ -2,7 +2,13 @@ package com.aurex.browser
 
 import android.content.Context
 
-internal enum class MediaOwner { NONE, BROWSER }
+internal enum class MediaOwner {
+    NONE,
+    BROWSER,
+    PLAYER_VIDEO,
+    LOCAL_VIDEO_PIP,
+    AUDIO_ENGINE
+}
 
 /** Simplified: standalone media player removed. */
 internal object MediaCoordinator {

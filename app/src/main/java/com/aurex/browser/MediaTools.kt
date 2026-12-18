@@ -138,18 +138,11 @@ object MediaTools {
         MediaCoordinator.claim(if (isAud) MediaOwner.AUDIO_ENGINE else MediaOwner.PLAYER_VIDEO, ctx.applicationContext)
         val uriStr = android.net.Uri.fromFile(file).toString()
         MediaHubStore.recordPlayedUri(ctx, uriStr)
-        val targetClass = if (isAud) AudioPlayerActivity::class.java else PlayerActivity::class.java
-        val intent = Intent(ctx, targetClass)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            .putExtra("url", uriStr)
-            .putExtra("path", file.absolutePath)
-            .putExtra("title", title)
-            .putExtra("local", true)
-        if (!sourceUrl.isNullOrBlank()) intent.putExtra("sourceUrl", sourceUrl)
-        if (accent != null) intent.putExtra("accent", accent)
-        val opts = android.app.ActivityOptions.makeCustomAnimation(ctx, R.anim.aurex_fast_enter, R.anim.aurex_fast_exit).toBundle()
-        runCatching { ctx.startActivity(intent, opts) }
-            .onFailure { runCatching { ctx.startActivity(intent) } }
+        // Standalone Aurex Player removed: hand the file to the system default handler.
+        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.fromFile(file))
+            .setDataAndType(android.net.Uri.fromFile(file), if (isAud) "audio/*" else "video/*")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { ctx.startActivity(intent) }
     }
 
     /** Opens a remote audio stream directly in Aurex's dedicated AudioPlayerActivity. */
@@ -162,20 +155,12 @@ object MediaTools {
         cookie: String? = null,
         referer: String? = null
     ) {
-        MediaCoordinator.claim(MediaOwner.AUDIO_ENGINE, ctx.applicationContext)
-        val intent = Intent(ctx, AudioPlayerActivity::class.java)
-            .putExtra("url", url)
-            .putExtra("title", title)
-            .putExtra("local", false)
-            .apply {
-                if (accent != null) putExtra("accent", accent)
-                if (!ua.isNullOrBlank()) putExtra("ua", ua)
-                if (!cookie.isNullOrBlank()) putExtra("cookie", cookie)
-                if (!referer.isNullOrBlank()) putExtra("referer", referer)
-            }
-        if (ctx !is android.app.Activity) intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val opts = android.app.ActivityOptions.makeCustomAnimation(ctx, R.anim.aurex_fast_enter, R.anim.aurex_fast_exit).toBundle()
-        runCatching { ctx.startActivity(intent, opts) }.onFailure { runCatching { ctx.startActivity(intent) } }
+        MediaCoordinator.claim(MediaOwner.BROWSER, ctx.applicationContext)
+        // Standalone audio player removed: hand the stream to the system default handler.
+        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+            .setType("audio/*")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { ctx.startActivity(intent) }
     }
 }
 

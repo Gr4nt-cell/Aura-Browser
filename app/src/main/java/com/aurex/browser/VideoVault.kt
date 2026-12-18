@@ -706,30 +706,11 @@ internal object VideoVault {
         MediaCoordinator.claim(MediaOwner.PLAYER_VIDEO, ctx.applicationContext, suppressCard = true)
         val wantLand = PlayerPrefs.autoLandscape(ctx) &&
             (primary.width <= 0 || primary.height <= 0 || primary.width >= primary.height)
-        val i = Intent(ctx, PlayerActivity::class.java).apply {
-            putExtra(PlayerActivity.EXTRA_VAULT_MODE, true)
-            putExtra("url", primaryUri)
-            putExtra("title", primary.title)
-            putExtra("local", true)
-            putExtra("landscape", wantLand)
-            if (primary.durationMs > 0L) putExtra("durMs", primary.durationMs)
-            if (items.size > 1) {
-                val uris = ArrayList<String>(items.size)
-                val titles = ArrayList<String>(items.size)
-                val sizes = LongArray(items.size)
-                items.forEachIndexed { idx, it ->
-                    uris.add(Uri.fromFile(fileOf(ctx, it)).toString())
-                    titles.add(it.title)
-                    sizes[idx] = it.sizeBytes
-                }
-                putStringArrayListExtra("queueUris", uris)
-                putStringArrayListExtra("queueTitles", titles)
-                putExtra("queueSizes", sizes)
-                putExtra("queueStart", safeIdx)
-            }
-        }
-        val opts = MediaHubStore.playerOpenAnimBundle(ctx, wantLand)
-        runCatching { ctx.startActivity(i, opts) }.onFailure { runCatching { ctx.startActivity(i) } }
+        // Standalone Aurex Player removed: hand the file to the system default handler.
+        val i = Intent(Intent.ACTION_VIEW, Uri.parse(primaryUri))
+            .setDataAndType(Uri.parse(primaryUri), "video/*")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        runCatching { ctx.startActivity(i) }
     }
 
     // ── Fallback PIN (used ONLY on phones with no OS screen lock) ────────────

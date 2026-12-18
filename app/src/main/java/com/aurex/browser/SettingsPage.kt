@@ -728,52 +728,6 @@ private fun SettingsRoot(s: BrowserState, open: (Int) -> Unit) {
 
     SettingsScroll {
         SGroup {
-            row(INSET_ICON, "Aurex Player Media Player local videos music audio songs folders playlists") {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickableHaptic(kind = Hx.WINDOW_OPEN) {
-                            val launch = android.content.Intent(sbCtx, MediaHubActivity::class.java)
-                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                            val opts = android.app.ActivityOptions.makeCustomAnimation(
-                                sbCtx, R.anim.aurex_fast_enter, R.anim.aurex_fast_exit
-                            ).toBundle()
-                            runCatching { sbCtx.startActivity(launch, opts) }
-                                .onFailure { runCatching { sbCtx.startActivity(launch) } }
-                        }
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    androidx.compose.foundation.Image(
-                        painter = androidx.compose.ui.res.painterResource(R.drawable.ic_media_player_logo),
-                        contentDescription = "Aurex Player",
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .border(0.75.dp, Color.White.copy(alpha = 0.28f), CircleShape)
-                    )
-                    Spacer(Modifier.width(13.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "Aurex Player",
-                            color = TextPrimary,
-                            fontSize = 16.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = (-0.25).sp
-                        )
-                        Text(
-                            "Videos, music & playlists",
-                            color = TextSecondary,
-                            fontSize = 12.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Icon(AppleIcons.ChevronRight, null, tint = TextTertiary, modifier = Modifier.size(18.dp))
-                }
-            }
         }
         SGroup {
             nav("Appearance", AppleIcons.Palette, cPurple, themeName) { open(0) }

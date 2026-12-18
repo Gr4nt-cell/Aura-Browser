@@ -1173,25 +1173,13 @@ class MainActivity : ComponentActivity() {
         }
 
         fun absorbOnlinePipToMediaHub(): Boolean {
-            val act = live ?: return false
-            return if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
-                act.handoffOnlinePipToMediaHub()
-            } else {
-                var ok = false
-                act.runOnUiThread { ok = act.handoffOnlinePipToMediaHub() }
-                ok
-            }
+            // Standalone media hub removed: nothing to hand off to.
+            return false
         }
 
         fun absorbLocalPipToMediaHub(): Boolean {
-            val act = live ?: return false
-            return if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
-                act.handoffLocalPipToMediaHub()
-            } else {
-                var ok = false
-                act.runOnUiThread { ok = act.handoffLocalPipToMediaHub() }
-                ok
-            }
+            // Standalone media hub removed: nothing to hand off to.
+            return false
         }
         /** A video must play this long before leaving the app auto-enters PiP (skips ads / previews). */
         const val AUTO_PIP_STABLE_MS = 600L

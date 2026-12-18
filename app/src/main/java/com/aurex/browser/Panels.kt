@@ -2339,16 +2339,10 @@ fun launchPlayer(
         val mergedCookie = if (tab?.incognito == true) null else {
             siteCookie(url)?.takeIf { it.isNotBlank() } ?: siteCookie(pageUrl)
         }
-        // Standalone media player removed.
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(android.net.Uri.parse(url), if (audioUrl != null) "audio/*" else "video/*")
+        // Standalone media player removed: hand the stream to the system default handler instead.
+        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { ctx.startActivity(intent) }.onFailure { 
-            // fallback: open page
-            tab?.load?.invoke(pageUrl)
-        }
-        return
         // A quality switch made from the in-app player keeps the screen EXACTLY as it is now: a landscape screen stays
         // landscape (never drops into portrait first), a portrait screen stays portrait. The video's own shape must not
         // decide this: a landscape (16:9) video playing in a portrait screen used to flip the phone sideways the moment
@@ -2377,7 +2371,11 @@ fun launchPlayer(
             ctx.startActivity(intent, android.app.ActivityOptions.makeCustomAnimation(ctx, 0, 0).toBundle())
         }.isSuccess
         // Player did not open: the page video was never paused, nothing to give back.
-        if (!started) { PlayerSync.clearBridge(); PlayerSync.release(-1L, sync?.playing == true, false) }
+        if (!started) {
+            PlayerSync.clearBridge(); PlayerSync.release(-1L, sync?.playing == true, false)
+            // No external handler: keep the user in the browser on the video's own page.
+            if (pageUrl.isNotBlank()) runCatching { tab?.web?.loadUrl(pageUrl) }
+        }
         else onStarted?.invoke()
         }
     }

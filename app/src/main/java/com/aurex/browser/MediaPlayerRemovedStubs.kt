@@ -10,26 +10,6 @@ import androidx.media3.exoplayer.ExoPlayer
 
 // Standalone media player removed. These stubs keep browser-only code compiling.
 
-internal object MediaHubStore {
-    fun recordOnlineWatch(context: Context, pageUrl: String, title: String, artUrl: String, positionMs: Long, durationMs: Long, width: Int, height: Int, playbackRate: Float) {}
-    fun isAppIconEnabled(context: Context): Boolean = false
-    fun setAppIconEnabled(context: Context, on: Boolean): Boolean = false
-    fun defaultMediaStatusLabel(context: Context, isVideo: Boolean): String = "Not set"
-    fun requestSetDefaultMedia(context: Context, isVideo: Boolean): String = "Media player removed"
-    fun onlineWatchHistory(context: Context): List<Any> = emptyList()
-    fun clearOnlineWatchHistory(context: Context) {}
-    fun setSaveOnlineVideoHistory(context: Context, on: Boolean) {}
-    fun saveOnlineVideoHistoryEnabled(context: Context): Boolean = false
-    fun isAllowedVideoPage(url: String?, stream: String? = null, title: String? = null): Boolean = false
-    fun isRealPlayerVideo(url: String?, title: String? = null, author: String? = null, fileName: String? = null, mimeType: String? = null, durationMs: Long = 0L, width: Int = 0, height: Int = 0, allowBlob: Boolean = false): Boolean = false
-    fun startLiveSync(context: Context) {}
-    fun trimCaches(aggressive: Boolean) {}
-    fun scrubHiddenVideos(context: Context, uriSet: Set<String>, pathSet: Set<String>) {}
-    fun recordPlayedUri(context: Context, uriStr: String) {}
-    const val onlineHistoryVersion: Int = 0
-    fun playerOpenAnimBundle(context: Context, wantLand: Boolean): android.os.Bundle? = null
-}
-
 internal object LocalVideoPip {
     val active: Boolean = false
     val audioOnly: Boolean = false
