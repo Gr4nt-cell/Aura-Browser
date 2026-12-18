@@ -14135,15 +14135,7 @@ private val DEFAULT_VIDEO_POSTER: Bitmap by lazy { Bitmap.createBitmap(16, 16, B
 
     // ── Fix 5: foreground media service lifecycle ────────────────────────────
 
-    private fun mediaIntent(tab: Tab?, playing: Boolean): Intent =
-        Intent(act, BrowserMediaService::class.java)
-            .putExtra(BrowserMediaService.EXTRA_PLAYING, playing)
-            // A private tab keeps its title and address out of the notification (lock screen).
-            .putExtra(BrowserMediaService.EXTRA_TITLE, if (tab?.incognito == true) "Private media" else tab?.mediaTitle?.ifBlank { tab.title }.orEmpty())
-            .putExtra(BrowserMediaService.EXTRA_HOST, if (tab?.incognito == true) "" else tab?.mediaArtist?.ifBlank { hostOf(tab.url) }.orEmpty())
-            .putExtra(BrowserMediaService.EXTRA_URL, if (tab?.incognito == true) "" else tab?.url.orEmpty())
-            .putExtra(BrowserMediaService.EXTRA_ART_URL, if (tab?.incognito == true) "" else tab?.mediaArtUrl.orEmpty())
-            .putExtra(BrowserMediaService.EXTRA_ACCENT, effectiveAccent)
+    private fun mediaIntent(tab: Tab?, playing: Boolean): Intent = Intent()
 
     /** The tab whose video the player card controls (the one that last started playing). */
     internal var mediaTab: Tab? = null
@@ -14173,12 +14165,7 @@ private val DEFAULT_VIDEO_POSTER: Bitmap by lazy { Bitmap.createBitmap(16, 16, B
         val target = tab ?: mediaTab ?: return
         if (target !== mediaTab) return
         if (!MediaCoordinator.isOwner(MediaOwner.BROWSER, target.id)) return
-        runCatching {
-            act.startService(
-                mediaIntent(target, true)
-                    .putExtra(BrowserMediaService.EXTRA_PAUSED, true)
-            )
-        }
+        // Standalone media notification/service removed.
     }
 
     /** The page title/URL arrived or changed while its video plays: refresh Dynamic Island ONLY for the active media tab! */
@@ -14186,25 +14173,15 @@ private val DEFAULT_VIDEO_POSTER: Bitmap by lazy { Bitmap.createBitmap(16, 16, B
         if (!tab.videoPlaying && !tab.audioPlaying) return
         if (tab !== mediaTab) return
         if (!MediaCoordinator.isOwner(MediaOwner.BROWSER, tab.id)) return
-        runCatching { act.startService(mediaIntent(tab, true)) }
+        // Standalone media notification/service removed.
     }
 
     fun startMediaService(tab: Tab? = null, force: Boolean = false) {
         val target = tab ?: tabs.getOrNull(current) ?: return
         if (!force && !backgroundPlay && !pipMode && !pipEntering && target.id != miniPipTabId) return
-        // Atomically claim unified media ownership (silences PlayerActivity, LocalVideoPip, AudioEngine, and other tabs!)
         MediaCoordinator.claim(MediaOwner.BROWSER, act.applicationContext, browserTabId = target.id)
         pauseOtherMediaTabs(target.id)
-        runCatching {
-            mediaTab = target
-            /* MediaNotif removed */
-            val intent = mediaIntent(target, true)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-/* media service removed */
-            } else {
-                act.startService(intent)
-            }
-        }
+        mediaTab = target
     }
 
     /** After the PiP window closes: if the video ended up paused, release the keep-alive locks. */
@@ -14225,13 +14202,7 @@ private val DEFAULT_VIDEO_POSTER: Bitmap by lazy { Bitmap.createBitmap(16, 16, B
             if (tab != null && tab !== mediaTab) return
             if (!MediaCoordinator.isOwner(MediaOwner.BROWSER, tab?.id ?: -1)) return
         }
-        runCatching {
-            act.startService(
-                Intent(act, BrowserMediaService::class.java)
-                    .putExtra(BrowserMediaService.EXTRA_PLAYING, !force)
-                    .putExtra(BrowserMediaService.EXTRA_HOLD, !force)
-            )
-        }
+        // Standalone media notification/service removed.
     }
 
     // ── Fix 4: PiP CSS injection ─────────────────────────────────────────────
