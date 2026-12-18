@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -35,13 +35,20 @@ jobs:
       - name: Make Gradle executable
         run: chmod +x ./gradlew
 
-      - name: Build debug APK (arm64-v8a only)
-        run: ./gradlew --no-daemon :app:assembleDebug --stacktrace
+      - name: Build minified release APK (arm64-v8a only)
+        run: ./gradlew --no-daemon :app:assembleRelease --stacktrace
 
       - name: Upload APK artifact
-        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: aura-browser-debug-arm64
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: warn
+          name: aura-browser-release-arm64
+          path: app/build/outputs/apk/release/aurex-browser.apk
+          if-no-files-found: error
+
+      - name: Attach APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK=app/build/outputs/apk/release/aurex-browser.apk
+          gh release upload no-player-1.0 "$APK" --clobber --repo "$GITHUB_REPOSITORY"
+          ls -lh "$APK"
