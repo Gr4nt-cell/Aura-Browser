@@ -4578,22 +4578,7 @@ class DownloadService : Service() {
         private fun openFileIntent(ctx: Context, d: DlItem): PendingIntent {
             val mime = d.mime ?: URLConnection.guessContentTypeFromName(d.name) ?: "application/octet-stream"
             val actIntent = runCatching {
-                if (d.file.exists() && MediaTools.isAudioFile(d.file)) {
-                    Intent(ctx, AudioPlayerActivity::class.java)
-                        .putExtra("url", android.net.Uri.fromFile(d.file).toString())
-                        .putExtra("path", d.file.absolutePath)
-                        .putExtra("title", d.name)
-                        .putExtra("sourceUrl", d.url)
-                        .putExtra("local", true)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                } else if (d.file.exists() && MediaTools.isVideoFile(d.file)) {
-                    Intent(ctx, PlayerActivity::class.java)
-                        .putExtra("url", android.net.Uri.fromFile(d.file).toString())
-                        .putExtra("path", d.file.absolutePath)
-                        .putExtra("title", d.name)
-                        .putExtra("local", true)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                } else if (d.file.exists() && (d.file.extension.equals("apk", true) || mime == "application/vnd.android.package-archive")) {
+                if (d.file.exists() && (d.file.extension.equals("apk", true) || mime == "application/vnd.android.package-archive")) {
                     val uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", d.file)
                     Intent(Intent.ACTION_VIEW)
                         .setDataAndType(uri, "application/vnd.android.package-archive")

@@ -2339,20 +2339,16 @@ fun launchPlayer(
         val mergedCookie = if (tab?.incognito == true) null else {
             siteCookie(url)?.takeIf { it.isNotBlank() } ?: siteCookie(pageUrl)
         }
-        val intent = Intent(ctx, PlayerActivity::class.java)
-            .putExtra("url", url)
-            .putExtra("audioUrl", audioUrl)
-            .putExtra("title", title.ifBlank { tab?.title ?: hostOf(url) })
-            .putExtra("referer", tab?.mediaRef?.get(url) ?: pageUrl)   // the embed player's address when the link came from one
-            .putExtra("pageUrl", pageUrl)
-            .putExtra("ua", tab?.web?.settings?.userAgentString)
-            .putExtra("cookie", mergedCookie)
-            .putExtra("forceHls", isConfirmedHls || mediaKind(url) == "HLS")
-            .putExtra("incognito", tab?.incognito == true)
-        val tabSubs = tab?.let { t -> synchronized(t.subUrls) { ArrayList(t.subUrls.keys) } }.orEmpty()
-        if (tabSubs.isNotEmpty()) intent.putStringArrayListExtra("subUrls", ArrayList(tabSubs))
-        if (accent != null) intent.putExtra("accent", accent)
-        if (height > 0) intent.putExtra("height", height)
+        // Standalone media player removed.
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(android.net.Uri.parse(url), if (audioUrl != null) "audio/*" else "video/*")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { ctx.startActivity(intent) }.onFailure { 
+            // fallback: open page
+            tab?.load?.invoke(pageUrl)
+        }
+        return
         // A quality switch made from the in-app player keeps the screen EXACTLY as it is now: a landscape screen stays
         // landscape (never drops into portrait first), a portrait screen stays portrait. The video's own shape must not
         // decide this: a landscape (16:9) video playing in a portrait screen used to flip the phone sideways the moment
